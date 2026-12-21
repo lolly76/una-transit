@@ -32,7 +32,7 @@ The local audit covered [75e0b13](https://github.com/lolly76/una-transit/commit/
 
 ### Fix plan
 
-40 defects and improvements were open on 21 December 2026. They are fixed in the batches below, top to bottom, and in the order listed inside a batch.
+40 defects and improvements were open on 21 December 2026. They are fixed in the batches below, top to bottom, and in the order listed inside a batch. Each issue carries two labels: its batch (`batch 1: wrong instruction`) and its position in the plan (`order 03`).
 
 | Batch | What is at stake | Issues, in order | Gate |
 |---|---|---|---|
@@ -55,7 +55,7 @@ Already partly done: [#32](https://github.com/lolly76/una-transit/issues/32). Th
 
 #### Workflow for one fix
 
-The project uses no GitHub-hosted runners: every check runs on the developer's computer, and its result is pasted into the pull request.
+The project uses no GitHub-hosted runners. A Claude Code session on the maintainer's own computer, which has the SDK, the toolchain and the feeds, acts as the runner: it runs every check below and pastes the results into the pull request.
 
 1. **Pick** the next issue of the plan. One issue is one branch and one pull request. Group two issues only when they change the same function, and say so in the pull request.
 2. **Reproduce** it with a test that fails: a unit test in `watch/Tests` or `tools/tests`, or a simulator scenario when the defect is what the glance shows. Use the reproduction and the acceptance criteria written in the issue.
