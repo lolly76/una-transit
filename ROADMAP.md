@@ -26,7 +26,7 @@ The comparisons read GTFS times from noon minus 12 hours, as the watch does sinc
 
 ### Before public release
 
-Version 0.1.0 goes to the store before these checks, for the December 2026 [UNA app competition](store/competition.md), which accepts apps shown in the simulator. Its store page says it has not been tried on a watch. The checks below come before the next release.
+Version 0.1.0 goes to the store before these checks, tested in the simulator only. Its store page says it has not been tried on a watch. The checks below come before the next release.
 
 - [x] Resolve and retest wrong-direction advice after a corrupt return file [#50](https://github.com/lolly76/una-transit/issues/50), the hidden direction during renewal warnings [#51](https://github.com/lolly76/una-transit/issues/51), and the loss of walking time on malformed input [#52](https://github.com/lolly76/una-transit/issues/52). Work through the other open defects in the order of the [fix plan](#fix-plan). *Done in [#54](https://github.com/lolly76/una-transit/pull/54) and [#55](https://github.com/lolly76/una-transit/pull/55), retested on 6af3667 (table above). The battery measurement for [#14](https://github.com/lolly76/una-transit/issues/14) moves to the hardware check below.*
 - [ ] Install the build on a physical UNA Watch. Check the display, USB and BLE file transfers, reconnection, battery use and stability over several days. Investigate SDK and linker warnings during hardware validation.

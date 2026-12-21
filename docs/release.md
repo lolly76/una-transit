@@ -1,6 +1,6 @@
 # Releasing the watch app on the UNA store
 
-**Version 0.1.0 is released after testing in the simulator only, for the [UNA app competition](../store/competition.md). The [hardware checks](../ROADMAP.md#validation-status) come before the next release.**
+**Version 0.1.0 is released after testing in the simulator only. The [hardware checks](../ROADMAP.md#validation-status) come before the next release.**
 
 The distribution channel is the UNA app store, <https://apps.unawatch.com>.
 The store and the UNA phone app install it on the watch. The release script prepares the

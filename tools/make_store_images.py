@@ -59,7 +59,7 @@ def main(argv=None):
         frames.append(image)
         print(path, os.path.getsize(path), "bytes")
 
-    # The same images in turn, for the README and the competition entry.
+    # The same images in turn, for the README.
     path = os.path.join(args.out, "demo.gif")
     frames[0].save(path, save_all=True, append_images=frames[1:], duration=2500, loop=0, optimize=True)
     print(path, os.path.getsize(path), "bytes")

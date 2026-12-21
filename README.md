@@ -29,7 +29,7 @@ The screenshots come from the UNA simulator with made-up lines; [`tools/make_sto
 | [`tools/make_timetable.py`](tools/make_timetable.py) | Writes a timetable from a GTFS feed; tests in `tools/tests` (`python3 -m unittest discover tools/tests`) |
 | [`tools/make_departures.py`](tools/make_departures.py) | Writes sample departures files |
 | [`docs/release.md`](docs/release.md) | Publishing the watch app on the UNA store |
-| [`store/`](store/listing.md) | Store listing, preview images and the competition entry |
+| [`store/`](store/listing.md) | Store listing and preview images |
 | [`docs/data-licences.md`](docs/data-licences.md) | Operators' timetable licences and how to credit them |
 | [`docs/una-requests.md`](docs/una-requests.md) | What the project asks UNA for: a Select button in glances, files from the phone |
 
