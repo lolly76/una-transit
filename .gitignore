@@ -1,0 +1,5 @@
+/build/
+/build-*/
+/dist/
+/sim-out/
+__pycache__/

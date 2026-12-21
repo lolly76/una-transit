@@ -1,0 +1,358 @@
+#include <gtest/gtest.h>
+
+#include <cstring>
+#include <string>
+
+#include "Departures.hpp"
+
+using namespace Transit;
+
+namespace
+{
+
+constexpr int64_t kNow = 1766300000;
+
+ParseResult parse(const std::string& json, Board& board)
+{
+    return parseBoard(json.data(), json.size(), board);
+}
+
+Board makeBoard(int64_t generatedAt, int32_t walkSec, int32_t bufferSec,
+                std::initializer_list<int64_t> times)
+{
+    Board board{};
+    board.generatedAt = generatedAt;
+    std::strcpy(board.line, "C3");
+    std::strcpy(board.direction, "Amiral Mouchez");
+    board.walkSec = walkSec;
+    board.bufferSec = bufferSec;
+    for (int64_t t : times) {
+        Departure& d = board.departures[board.count++];
+        d.at = t;
+        d.live = true;
+    }
+    return board;
+}
+
+} // namespace
+
+TEST(ParseBoard, ReadsSampleFile)
+{
+    const std::string json = R"({
+        "schema": 1, "generatedAt": 1766300000, "line": "C3",
+        "stop": "Palais de Justice", "direction": "Amiral Mouchez",
+        "walkSec": 300, "bufferSec": 60,
+        "departures": [ {"at": 1766300900, "live": false}, {"at": 1766300420, "live": true} ]
+    })";
+    Board board{};
+    ASSERT_EQ(parse(json, board), ParseResult::Ok);
+    EXPECT_EQ(board.generatedAt, 1766300000);
+    EXPECT_STREQ(board.line, "C3");
+    EXPECT_STREQ(board.stop, "Palais de Justice");
+    EXPECT_STREQ(board.direction, "Amiral Mouchez");
+    EXPECT_EQ(board.walkSec, 300);
+    EXPECT_EQ(board.bufferSec, 60);
+    ASSERT_EQ(board.count, 2u);
+    // Sorted by time.
+    EXPECT_EQ(board.departures[0].at, 1766300420);
+    EXPECT_TRUE(board.departures[0].live);
+    EXPECT_EQ(board.departures[1].at, 1766300900);
+    EXPECT_FALSE(board.departures[1].live);
+}
+
+TEST(ParseBoard, OptionalFieldsDefault)
+{
+    Board board{};
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"T1","departures":[{"at":10}]})", board),
+              ParseResult::Ok);
+    EXPECT_STREQ(board.stop, "");
+    EXPECT_STREQ(board.direction, "");
+    EXPECT_EQ(board.walkSec, 0);
+    EXPECT_EQ(board.bufferSec, 0);
+    EXPECT_FALSE(board.hasLineColor);
+    EXPECT_FALSE(board.hasLineTextColor);
+    EXPECT_EQ(board.mode, Mode::Bus);
+    ASSERT_EQ(board.count, 1u);
+    EXPECT_FALSE(board.departures[0].live);
+}
+
+TEST(ParseBoard, EmptyDeparturesMeansNoService)
+{
+    Board board{};
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","departures":[]})", board),
+              ParseResult::Ok);
+    EXPECT_EQ(board.count, 0u);
+}
+
+TEST(ParseBoard, KeepsAtMostFourDepartures)
+{
+    Board board{};
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","departures":
+        [{"at":1},{"at":2},{"at":3},{"at":4},{"at":5},{"at":6}]})", board), ParseResult::Ok);
+    EXPECT_EQ(board.count, kMaxDepartures);
+}
+
+TEST(ParseBoard, RejectsBadInput)
+{
+    Board board{};
+    board.walkSec = 42;
+    EXPECT_EQ(parse("", board), ParseResult::InvalidJson);
+    EXPECT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","depar)", board),
+              ParseResult::InvalidJson);
+    EXPECT_EQ(parse(R"({"schema":2,"generatedAt":5,"line":"C3","departures":[]})", board),
+              ParseResult::UnsupportedSchema);
+    EXPECT_EQ(parse(R"({"generatedAt":5,"line":"C3","departures":[]})", board),
+              ParseResult::MissingField);
+    EXPECT_EQ(parse(R"({"schema":1,"line":"C3","departures":[]})", board),
+              ParseResult::MissingField);
+    EXPECT_EQ(parse(R"({"schema":1,"generatedAt":5,"departures":[]})", board),
+              ParseResult::MissingField);
+    EXPECT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3"})", board),
+              ParseResult::MissingField);
+    EXPECT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","departures":[{"live":true}]})",
+                    board), ParseResult::MissingField);
+    EXPECT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","walkSec":-1,"departures":[]})",
+                    board), ParseResult::InvalidValue);
+    EXPECT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","bufferSec":99999,"departures":[]})",
+                    board), ParseResult::InvalidValue);
+    // Untouched on failure.
+    EXPECT_EQ(board.walkSec, 42);
+}
+
+TEST(ParseBoard, CutsLongNamesOnCharacterBoundary)
+{
+    // 30 ASCII bytes then "é" (2 bytes): 32 bytes do not fit in 31.
+    const std::string name = std::string(30, 'a') + "\xC3\xA9";
+    Board board{};
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","stop":")" + name +
+                    R"(","departures":[]})", board), ParseResult::Ok);
+    EXPECT_EQ(std::string(board.stop), std::string(30, 'a'));
+}
+
+TEST(Advise, NoBoardMeansNoData)
+{
+    const Advice a = advise(nullptr, kNow);
+    EXPECT_EQ(a.action, Action::NoData);
+    EXPECT_EQ(a.departureIndex, -1);
+}
+
+TEST(Advise, WaitsUntilTimeToLeave)
+{
+    // Departs in 10 min, 5 min walk + 1 min buffer: leave in 4 min.
+    const Board b = makeBoard(kNow, 300, 60, {kNow + 600, kNow + 1200});
+    const Advice a = advise(&b, kNow);
+    EXPECT_EQ(a.action, Action::Wait);
+    EXPECT_EQ(a.departureIndex, 0);
+    EXPECT_EQ(a.departsInSec, 600);
+    EXPECT_EQ(a.leaveInSec, 240);
+}
+
+TEST(Advise, LeaveNowInsideLastMinute)
+{
+    const Board b = makeBoard(kNow, 300, 60, {kNow + 400});
+    const Advice a = advise(&b, kNow);
+    EXPECT_EQ(a.action, Action::LeaveNow);
+    EXPECT_EQ(a.leaveInSec, 40);
+}
+
+TEST(Advise, SkipsUnreachableDepartureForNextOne)
+{
+    // First bus in 3 min cannot be reached with a 6 min margin.
+    const Board b = makeBoard(kNow, 300, 60, {kNow + 180, kNow + 900});
+    const Advice a = advise(&b, kNow);
+    EXPECT_EQ(a.action, Action::Wait);
+    EXPECT_EQ(a.departureIndex, 1);
+    EXPECT_EQ(a.leaveInSec, 540);
+}
+
+TEST(Advise, IgnoresDeparturesInThePast)
+{
+    const Board b = makeBoard(kNow - 60, 0, 0, {kNow - 30, kNow + 300});
+    const Advice a = advise(&b, kNow);
+    EXPECT_EQ(a.departureIndex, 1);
+    EXPECT_EQ(a.departsInSec, 300);
+}
+
+TEST(Advise, TooLateWhenNoDepartureIsReachable)
+{
+    const Board b = makeBoard(kNow, 300, 60, {kNow + 120, kNow + 200});
+    const Advice a = advise(&b, kNow);
+    EXPECT_EQ(a.action, Action::TooLate);
+    EXPECT_EQ(a.departureIndex, 0);
+    EXPECT_EQ(a.departsInSec, 120);
+}
+
+TEST(Advise, NoServiceWhenNothingLeft)
+{
+    const Board empty = makeBoard(kNow, 0, 0, {});
+    EXPECT_EQ(advise(&empty, kNow).action, Action::NoService);
+    const Board past = makeBoard(kNow - 30, 0, 0, {kNow - 10});
+    EXPECT_EQ(advise(&past, kNow).action, Action::NoService);
+}
+
+TEST(Advise, StaleDataHidesInstructionToLeave)
+{
+    const Board b = makeBoard(kNow - 121, 0, 0, {kNow + 600});
+    const Advice a = advise(&b, kNow);
+    EXPECT_EQ(a.action, Action::Stale);
+    EXPECT_EQ(a.dataAgeSec, 121);
+    EXPECT_EQ(a.departureIndex, 0);
+    EXPECT_EQ(a.leaveInSec, 0);
+
+    // Exactly at the threshold is still fresh.
+    const Board fresh = makeBoard(kNow - 120, 0, 0, {kNow + 600});
+    EXPECT_EQ(advise(&fresh, kNow).action, Action::Wait);
+}
+
+TEST(Advise, FutureTimestampCountsAsFresh)
+{
+    const Board b = makeBoard(kNow + 30, 0, 0, {kNow + 600});
+    EXPECT_EQ(advise(&b, kNow).dataAgeSec, 0);
+}
+
+TEST(FormatGlance, Texts)
+{
+    char title[32];
+    char value[32];
+    const Board b = makeBoard(kNow, 300, 60, {kNow + 600});
+
+    formatGlance(&b, advise(&b, kNow), title, sizeof(title), value, sizeof(value));
+    EXPECT_STREQ(title, "Amiral Mouchez");
+    EXPECT_STREQ(value, "Leave in 4 min");
+
+    formatGlance(&b, advise(&b, kNow + 200, 3600), title, sizeof(title), value, sizeof(value));
+    EXPECT_STREQ(value, "Leave now");
+
+    formatGlance(&b, advise(&b, kNow + 400, 3600), title, sizeof(title), value, sizeof(value));
+    EXPECT_STREQ(value, "Next in 3 min");
+
+    const Board old = makeBoard(kNow - 600, 0, 0, {kNow + 300});
+    formatGlance(&old, advise(&old, kNow), title, sizeof(title), value, sizeof(value));
+    EXPECT_STREQ(value, "5 min? old data");
+
+    formatGlance(nullptr, advise(nullptr, kNow), title, sizeof(title), value, sizeof(value));
+    EXPECT_STREQ(title, "UNA Transit");
+    EXPECT_STREQ(value, "No data yet");
+}
+
+TEST(FormatGlance, TitleFallsBackToStopAndFitsBuffer)
+{
+    char title[32];
+    char value[32];
+    Board b = makeBoard(kNow, 0, 0, {});
+    b.direction[0] = '\0';
+    std::strcpy(b.stop, "Palais de Justice");
+    formatGlance(&b, advise(&b, kNow), title, sizeof(title), value, sizeof(value));
+    EXPECT_STREQ(title, "Palais de Justice");
+    EXPECT_STREQ(value, "No departures");
+
+    std::strcpy(b.direction, "0123456789012345678901234567890");  // 31 bytes
+    formatGlance(&b, advise(&b, kNow), title, sizeof(title), value, sizeof(value));
+    EXPECT_EQ(std::strlen(title), 31u);
+}
+
+TEST(ParseBoard, ReadsLineColors)
+{
+    Board board{};
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","lineColor":"3FA435",)"
+                    R"("lineTextColor":"#FFFFFF","departures":[]})", board),
+              ParseResult::Ok);
+    ASSERT_TRUE(board.hasLineColor);
+    EXPECT_EQ(board.lineColor, 0x1D);
+    ASSERT_TRUE(board.hasLineTextColor);
+    EXPECT_EQ(board.lineTextColor, 0x3F);
+}
+
+TEST(ParseBoard, IgnoresMalformedLineColor)
+{
+    Board board{};
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","lineColor":"green",)"
+                    R"("lineTextColor":"","departures":[]})", board),
+              ParseResult::Ok);
+    EXPECT_FALSE(board.hasLineColor);
+    EXPECT_FALSE(board.hasLineTextColor);
+}
+
+TEST(ParseBoard, ReadsMode)
+{
+    const struct { const char* json; Mode mode; } cases[] = {
+        {"bus", Mode::Bus}, {"tram", Mode::Tram}, {"metro", Mode::Metro},
+        {"train", Mode::Train}, {"ferry", Mode::Ferry}, {"cable car", Mode::Bus}, {"Train", Mode::Bus},
+    };
+    for (const auto& c : cases) {
+        Board board{};
+        const std::string json = std::string(R"({"schema":1,"generatedAt":5,"line":"K","mode":")") +
+                                 c.json + R"(","departures":[]})";
+        ASSERT_EQ(parse(json, board), ParseResult::Ok) << c.json;
+        EXPECT_EQ(board.mode, c.mode) << c.json;
+    }
+}
+
+TEST(ParseBoard, ReadsDepartureVariants)
+{
+    Board board{};
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","lineColor":"3FA435","departures":[)"
+                    R"({"at":30,"line":"C3b"},{"at":20},{"at":40,"line":"4","lineColor":"E2001A"}]})",
+                    board),
+              ParseResult::Ok);
+    ASSERT_EQ(board.count, 3u);
+    EXPECT_STREQ(board.departures[0].line, "");
+    EXPECT_STREQ(board.departures[1].line, "C3b");
+    EXPECT_STREQ(board.departures[2].line, "4");
+    EXPECT_STREQ(lineOf(board, 0), "C3");
+    EXPECT_STREQ(lineOf(board, 1), "C3b");
+    EXPECT_STREQ(lineOf(board, -1), "C3");
+    EXPECT_EQ(lineColorOf(board, 0, 0x0A), 0x1D);  // the board's line and colour
+    EXPECT_EQ(lineColorOf(board, 1, 0x0A), 0x0A);  // a variant without a colour
+    EXPECT_EQ(lineColorOf(board, 2, 0x0A), 0x30);
+}
+
+TEST(Advise, OffersTheNextDepartureAsAlternative)
+{
+    // Leave in 4 min for the bus in 10 min; for the one after (25 min), leave in 19.
+    const Board b = makeBoard(kNow, 300, 60, {kNow + 600, kNow + 1500});
+    const Advice a = advise(&b, kNow);
+    EXPECT_EQ(a.action, Action::Wait);
+    EXPECT_EQ(a.departureIndex, 0);
+    EXPECT_EQ(a.alternativeIndex, 1);
+    EXPECT_EQ(a.alternativeInSec, 1500);
+    EXPECT_EQ(a.alternativeLeaveInSec, 1140);
+    char text[16];
+    formatAlternative(a, text, sizeof(text));
+    EXPECT_STREQ(text, "19 min");
+}
+
+TEST(Advise, NoAlternativeAfterTheLastDepartureOrWhenStale)
+{
+    const Board one = makeBoard(kNow, 0, 0, {kNow + 600});
+    Advice a = advise(&one, kNow);
+    EXPECT_EQ(a.alternativeIndex, -1);
+    char text[16];
+    formatAlternative(a, text, sizeof(text));
+    EXPECT_STREQ(text, "");
+
+    const Board old = makeBoard(kNow - 600, 0, 0, {kNow + 300, kNow + 900});
+    a = advise(&old, kNow);
+    EXPECT_EQ(a.action, Action::Stale);
+    EXPECT_EQ(a.alternativeIndex, -1);
+}
+
+TEST(Advise, AlternativeFollowsAMissedDeparture)
+{
+    // The first bus cannot be reached: advise the second, offer the third.
+    const Board b = makeBoard(kNow, 300, 0, {kNow + 120, kNow + 900, kNow + 1800});
+    const Advice a = advise(&b, kNow);
+    EXPECT_EQ(a.departureIndex, 1);
+    EXPECT_EQ(a.alternativeIndex, 2);
+}
+
+TEST(Advise, AlternativeCountsToDepartureWhenTooLate)
+{
+    // Neither bus can be reached: both numbers are times to departure.
+    const Board b = makeBoard(kNow, 600, 0, {kNow + 120, kNow + 300});
+    const Advice a = advise(&b, kNow);
+    ASSERT_EQ(a.action, Action::TooLate);
+    char text[16];
+    formatAlternative(a, text, sizeof(text));
+    EXPECT_STREQ(text, "5 min");
+}

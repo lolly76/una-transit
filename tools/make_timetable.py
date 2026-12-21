@@ -1,0 +1,355 @@
+#!/usr/bin/env python3
+"""Write a compact timetable for one stop and direction from an operator's GTFS feed.
+
+The watch reads the result (docs/timetable-file.md) and works out the next departures on
+its own, with no phone. Runs on any computer with Python 3.9 or later; no other package.
+
+    # Find the operator's spelling of a stop
+    python3 tools/make_timetable.py GTFS.zip --find-stop justice
+
+    # C3 from P. de Justice towards Amiral Mouchez, for the next 60 days
+    python3 tools/make_timetable.py GTFS.zip --line C3 --from "P. de Justice" \\
+        --to "Amiral Mouchez" --out timetable.json
+
+GTFS is the format most networks publish their timetables in (in France, on
+transport.data.gouv.fr). The feed may be a .zip file or a folder of .txt files.
+"""
+
+import argparse
+import csv
+import datetime as dt
+import io
+import json
+import os
+import sys
+import unicodedata
+import zipfile
+
+try:
+    from zoneinfo import ZoneInfo
+except ImportError:  # Python 3.8
+    ZoneInfo = None
+
+SCHEMA = 1
+MAX_FILE_BYTES = 16 * 1024   # what the watch reads; keep in step with kMaxTimetableSize
+MAX_PATTERNS = 52            # day letters a-z, A-Z
+MAX_LINES = 8
+MAX_PER_DAY = 400            # departures in one service day, as the watch caps them
+DAY_LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+NO_SERVICE = "."
+
+# GTFS route_type to the watch's icon.
+MODES = {0: "tram", 1: "metro", 2: "train", 3: "bus", 4: "ferry", 5: "tram", 11: "bus", 12: "train"}
+
+
+class Feed:
+    """Reads GTFS tables from a .zip file or a folder."""
+
+    def __init__(self, path):
+        self.path = path
+        self.zip = zipfile.ZipFile(path) if os.path.isfile(path) else None
+
+    def has(self, name):
+        if self.zip:
+            return name in self.zip.namelist()
+        return os.path.isfile(os.path.join(self.path, name))
+
+    def rows(self, name):
+        if not self.has(name):
+            return
+        if self.zip:
+            stream = io.TextIOWrapper(self.zip.open(name), encoding="utf-8-sig", newline="")
+        else:
+            stream = open(os.path.join(self.path, name), encoding="utf-8-sig", newline="")
+        with stream:
+            for row in csv.DictReader(stream):
+                yield {k.strip(): (v or "").strip() for k, v in row.items() if k}
+
+
+def fold(text):
+    """Lower case without accents or punctuation, for matching stop names."""
+    text = unicodedata.normalize("NFKD", text)
+    text = "".join(c for c in text if not unicodedata.combining(c)).lower()
+    return " ".join("".join(c if c.isalnum() else " " for c in text).split())
+
+
+def parse_time(text):
+    """GTFS HH:MM:SS, possibly past 24:00, to seconds."""
+    h, m, s = (int(x) for x in text.split(":"))
+    return h * 3600 + m * 60 + s
+
+
+def parse_date(text):
+    return dt.date(int(text[0:4]), int(text[4:6]), int(text[6:8]))
+
+
+def ymd(date):
+    return date.year * 10000 + date.month * 100 + date.day
+
+
+def match_stops(stops, query):
+    """Stop ids whose id or code equals the query, else whose name contains it."""
+    exact = {s["stop_id"] for s in stops.values() if query in (s["stop_id"], s.get("stop_code", ""))}
+    if exact:
+        return exact
+    q = fold(query)
+    named = {sid for sid, s in stops.items() if q and q in fold(s["stop_name"])}
+    # A station (location_type 1) stands for its platforms.
+    for sid in list(named):
+        named |= {c for c, s in stops.items() if s.get("parent_station") == sid}
+    return named
+
+
+def service_dates(feed, first, last):
+    """service_id -> set of dates it runs between first and last, inclusive."""
+    dates = {}
+    weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+    for row in feed.rows("calendar.txt"):
+        start = max(parse_date(row["start_date"]), first)
+        end = min(parse_date(row["end_date"]), last)
+        days = dates.setdefault(row["service_id"], set())
+        day = start
+        while day <= end:
+            if row.get(weekdays[day.weekday()]) == "1":
+                days.add(day)
+            day += dt.timedelta(days=1)
+    for row in feed.rows("calendar_dates.txt"):
+        day = parse_date(row["date"])
+        if not first <= day <= last:
+            continue
+        days = dates.setdefault(row["service_id"], set())
+        if row["exception_type"] == "1":
+            days.add(day)
+        elif row["exception_type"] == "2":
+            days.discard(day)
+    return dates
+
+
+def feed_range(feed):
+    """First and last date any service runs, or None."""
+    lo = hi = None
+    for row in feed.rows("calendar.txt"):
+        a, b = parse_date(row["start_date"]), parse_date(row["end_date"])
+        lo, hi = min(lo or a, a), max(hi or b, b)
+    for row in feed.rows("calendar_dates.txt"):
+        if row["exception_type"] == "1":
+            d = parse_date(row["date"])
+            lo, hi = min(lo or d, d), max(hi or d, d)
+    return (lo, hi) if lo else None
+
+
+def utc_offsets(tz_name, first, last):
+    """[[unix, offsetSec], ...]: the offset from each instant on, covering first..last."""
+    if ZoneInfo is None:
+        raise SystemExit("Python 3.9 or later is needed for time zones.")
+    try:
+        tz = ZoneInfo(tz_name)
+    except Exception as exc:  # unknown zone, or no tz database (pip install tzdata)
+        raise SystemExit(f"Unknown time zone {tz_name!r}: {exc}")
+    start = dt.datetime.combine(first - dt.timedelta(days=1), dt.time(), tz)
+    end = dt.datetime.combine(last + dt.timedelta(days=2), dt.time(), tz)
+    t = int(start.timestamp())
+    offsets = [[t, int(start.utcoffset().total_seconds())]]
+    # Hourly steps find every change; zones change on the hour or half hour.
+    while t < end.timestamp():
+        t += 1800
+        off = int(dt.datetime.fromtimestamp(t, tz).utcoffset().total_seconds())
+        if off != offsets[-1][1]:
+            offsets.append([t, off])
+    return offsets
+
+
+def build(feed, lines, from_query, to_query, start, days, direction=None, line_color=None,
+          mode=None):
+    stops = {s["stop_id"]: s for s in feed.rows("stops.txt")}
+    origin = match_stops(stops, from_query)
+    dest = match_stops(stops, to_query)
+    if not origin:
+        raise SystemExit(f"No stop matches {from_query!r}. Try --find-stop.")
+    if not dest:
+        raise SystemExit(f"No stop matches {to_query!r}. Try --find-stop.")
+
+    routes = {r["route_id"]: r for r in feed.rows("routes.txt")}
+    wanted = [l.strip() for l in lines]
+    if len(wanted) > MAX_LINES:
+        raise SystemExit(f"At most {MAX_LINES} lines.")
+    route_line = {rid: wanted.index(r["route_short_name"]) for rid, r in routes.items()
+                  if r.get("route_short_name") in wanted}
+    if not route_line:
+        known = sorted({r.get("route_short_name", "") for r in routes.values()})
+        raise SystemExit(f"No route named {', '.join(wanted)}. Lines in this feed: {' '.join(known)}")
+
+    trips = {}
+    for t in feed.rows("trips.txt"):
+        if t["route_id"] in route_line:
+            trips[t["trip_id"]] = t
+
+    # Departure from the origin, for trips that reach the destination afterwards.
+    calls = {}
+    for st in feed.rows("stop_times.txt"):
+        if st["trip_id"] in trips and (st["stop_id"] in origin or st["stop_id"] in dest):
+            calls.setdefault(st["trip_id"], []).append(st)
+    departures = []  # (service_id, seconds, line index)
+    used_origin, used_dest = {}, {}  # stop name -> trips, to name the stops actually served
+    for trip_id, items in calls.items():
+        items.sort(key=lambda s: int(s["stop_sequence"]))
+        board = board_stop = None
+        for st in items:
+            if board is None and st["stop_id"] in origin and st.get("pickup_type", "0") != "1":
+                time = st["departure_time"] or st["arrival_time"]
+                if time:
+                    board, board_stop = parse_time(time), st["stop_id"]
+            elif board is not None and st["stop_id"] in dest and st.get("drop_off_type", "0") != "1":
+                trip = trips[trip_id]
+                departures.append((trip["service_id"], board, route_line[trip["route_id"]]))
+                for used, sid in ((used_origin, board_stop), (used_dest, st["stop_id"])):
+                    name = stops[sid]["stop_name"]
+                    used[name] = used.get(name, 0) + 1
+                break
+    if not departures:
+        raise SystemExit("No trip of these lines goes from the first stop to the second. "
+                         "Check the direction, or the stops with --find-stop.")
+
+    span = feed_range(feed)
+    if span is None:
+        raise SystemExit("The feed has no calendar.")
+    last = min(start + dt.timedelta(days=days - 1), span[1])
+    if last < start:
+        raise SystemExit(f"The feed ends on {span[1]}, before {start}.")
+    running = service_dates(feed, start, last)
+
+    by_day = {}
+    for service, seconds, line in departures:
+        for day in running.get(service, ()):
+            by_day.setdefault(day, set()).add((seconds, line))
+
+    patterns, letters = [], []
+    day = start
+    while day <= last:
+        times = tuple(sorted(by_day.get(day, ())))[:MAX_PER_DAY]
+        if not times:
+            letters.append(NO_SERVICE)
+        else:
+            if times not in patterns:
+                patterns.append(times)
+            index = patterns.index(times)
+            if index >= MAX_PATTERNS:
+                raise SystemExit(f"More than {MAX_PATTERNS} different days; use fewer --days.")
+            letters.append(DAY_LETTERS[index])
+        day += dt.timedelta(days=1)
+
+    agency = next(feed.rows("agency.txt"), {})
+    tz = agency.get("agency_timezone") or "UTC"
+    main = next(r for rid, r in routes.items() if route_line.get(rid) == 0) \
+        if 0 in route_line.values() else next(iter(routes.values()))
+
+    out = {
+        "schema": SCHEMA,
+        "generatedAt": int(dt.datetime.now(dt.timezone.utc).timestamp()),
+        "line": wanted[0],
+        "mode": mode or MODES.get(int(main.get("route_type") or 3), "bus"),
+    }
+    color = line_color or main.get("route_color")
+    if color:
+        out["lineColor"] = color.lstrip("#").upper()
+        if main.get("route_text_color") and not line_color:
+            out["lineTextColor"] = main["route_text_color"].upper()
+    out["stop"] = max(used_origin, key=used_origin.get)
+    out["direction"] = direction or max(used_dest, key=used_dest.get)
+    if len(wanted) > 1:
+        out["lines"] = wanted
+        colors = []
+        for i in range(len(wanted)):
+            route = next((r for rid, r in routes.items() if route_line.get(rid) == i), {})
+            colors.append((route.get("route_color") or "").lstrip("#").upper())
+        if line_color:
+            colors[0] = line_color.lstrip("#").upper()
+        if any(colors[1:]):
+            out["lineColors"] = colors
+    out["firstDay"] = ymd(start)
+    out["days"] = "".join(letters)
+    out["utcOffsets"] = utc_offsets(tz, start, last)
+    out["patterns"] = []
+    for times in patterns:
+        item = {"t": [s for s, _ in times]}
+        if any(l for _, l in times):
+            item["l"] = [l for _, l in times]
+        out["patterns"].append(item)
+    return out
+
+
+def find_stops(feed, query):
+    stops = {s["stop_id"]: s for s in feed.rows("stops.txt")}
+    names = {}
+    for sid in match_stops(stops, query):
+        names.setdefault(stops[sid]["stop_name"], []).append(sid)
+    return sorted(names.items())
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("gtfs", help="GTFS feed: a .zip file or a folder")
+    parser.add_argument("--find-stop", metavar="TEXT", help="list stops whose name contains TEXT, then stop")
+    parser.add_argument("--line", action="append", default=[],
+                        help="line short name, as on the bus (C3). Repeat for variants or other "
+                             "lines serving the same stops; the first is the main one")
+    parser.add_argument("--from", dest="origin", help="boarding stop: part of its name, or its id")
+    parser.add_argument("--to", dest="dest", help="a later stop, which sets the direction")
+    parser.add_argument("--direction", help="direction shown on the watch (default: the --to stop)")
+    parser.add_argument("--line-color", help="badge colour, six hex digits (default: the feed's)")
+    parser.add_argument("--mode", choices=["bus", "tram", "metro", "train", "ferry"],
+                        help="icon (default: from the feed's route type)")
+    parser.add_argument("--start", help="first day, YYYY-MM-DD (default: today)")
+    parser.add_argument("--days", type=int, default=60, help="days to cover (default: 60)")
+    parser.add_argument("--out", help="output file (default: stdout)")
+    parser.add_argument("--return-out", metavar="FILE",
+                        help="also write the way back, boarding at the --to stop towards the "
+                             "--from stop (copy it to the watch as timetable-return.json)")
+    args = parser.parse_args(argv)
+
+    feed = Feed(args.gtfs)
+    if args.find_stop:
+        for name, ids in find_stops(feed, args.find_stop):
+            print(f"{name}  (ids: {', '.join(sorted(ids))})")
+        return 0
+    if not (args.line and args.origin and args.dest):
+        parser.error("--line, --from and --to are needed (or --find-stop)")
+    if not 1 <= args.days <= 366:
+        parser.error("--days must be between 1 and 366")
+
+    if args.return_out and not args.out:
+        parser.error("--return-out needs --out")
+
+    start = dt.date.fromisoformat(args.start) if args.start else dt.date.today()
+    table = build(feed, args.line, args.origin, args.dest, start, args.days,
+                  args.direction, args.line_color, args.mode)
+    write_table(table, args.out)
+    if args.return_out:
+        back = build(feed, args.line, args.dest, args.origin, start, args.days,
+                     None, args.line_color, args.mode)
+        write_table(back, args.return_out)
+    return 0
+
+
+def write_table(table, out):
+    text = json.dumps(table, ensure_ascii=False, separators=(",", ":")) + "\n"
+    size = len(text.encode("utf-8"))
+    if size > MAX_FILE_BYTES:
+        raise SystemExit(f"The timetable takes {size} bytes; the watch reads up to "
+                         f"{MAX_FILE_BYTES}. Use fewer --days.")
+
+    if out:
+        os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+        with open(out, "w", encoding="utf-8") as f:
+            f.write(text)
+    else:
+        sys.stdout.write(text)
+
+    per_day = [len(p["t"]) for p in table["patterns"]]
+    first = dt.date(table["firstDay"] // 10000, table["firstDay"] // 100 % 100, table["firstDay"] % 100)
+    print(f"{table['line']} {table['stop']} -> {table['direction']}: {len(table['days'])} days from "
+          f"{first}, {len(per_day)} day types, {min(per_day)}-{max(per_day)} departures a day, "
+          f"{size} bytes", file=sys.stderr)
+
+if __name__ == "__main__":
+    sys.exit(main())

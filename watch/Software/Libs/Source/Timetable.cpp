@@ -1,0 +1,262 @@
+#include "Timetable.hpp"
+
+#include <cstdio>
+#include <cstring>
+#include <string_view>
+
+#include "SDK/JSON/JsonStreamReader.hpp"
+
+#include "LineBadge.hpp"
+
+namespace Transit
+{
+
+namespace
+{
+
+struct Offset {
+    int64_t from;    // Unix seconds
+    int32_t offset;  // seconds east of UTC
+};
+
+int64_t floorDiv(int64_t a, int64_t b)
+{
+    int64_t q = a / b;
+    if ((a % b != 0) && ((a < 0) != (b < 0))) {
+        --q;
+    }
+    return q;
+}
+
+int32_t offsetAt(const Offset* offsets, size_t count, int64_t utc)
+{
+    int32_t result = offsets[0].offset;
+    for (size_t i = 0; i < count && offsets[i].from <= utc; ++i) {
+        result = offsets[i].offset;
+    }
+    return result;
+}
+
+// Next integer in a raw JSON array such as "[18297,20877]".
+bool nextInt(const char*& p, const char* end, int64_t& value)
+{
+    while (p < end && !((*p >= '0' && *p <= '9') || *p == '-')) {
+        ++p;
+    }
+    if (p >= end) {
+        return false;
+    }
+    bool negative = false;
+    if (*p == '-') {
+        negative = true;
+        ++p;
+    }
+    value = 0;
+    while (p < end && *p >= '0' && *p <= '9') {
+        value = value * 10 + (*p - '0');
+        ++p;
+    }
+    if (negative) {
+        value = -value;
+    }
+    return true;
+}
+
+int patternIndex(char letter)
+{
+    if (letter >= 'a' && letter <= 'z') return letter - 'a';
+    if (letter >= 'A' && letter <= 'Z') return 26 + (letter - 'A');
+    return -1;
+}
+
+struct LineInfo {
+    char    code[kLineSize];
+    bool    hasColor;
+    uint8_t color;
+};
+
+// Keep the earliest kMaxDepartures, sorted.
+void insert(Board& board, int64_t at, uint8_t line, const LineInfo* lines)
+{
+    size_t pos = board.count;
+    while (pos > 0 && board.departures[pos - 1].at > at) {
+        --pos;
+    }
+    if (pos >= kMaxDepartures) {
+        return;
+    }
+    const size_t last = board.count < kMaxDepartures ? board.count : kMaxDepartures - 1;
+    for (size_t i = last; i > pos; --i) {
+        board.departures[i] = board.departures[i - 1];
+    }
+    Departure d{};
+    d.at = at;
+    d.live = false;
+    if (line > 0) {
+        std::memcpy(d.line, lines[line].code, kLineSize);
+        d.hasLineColor = lines[line].hasColor;
+        d.lineColor = lines[line].color;
+    }
+    board.departures[pos] = d;
+    if (board.count < kMaxDepartures) {
+        ++board.count;
+    }
+}
+
+} // namespace
+
+bool daysFromYmd(int32_t ymd, int64_t& days)
+{
+    int64_t y = ymd / 10000;
+    const int64_t m = ymd / 100 % 100;
+    const int64_t d = ymd % 100;
+    if (y < 1970 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31) {
+        return false;
+    }
+    // Howard Hinnant's days_from_civil.
+    y -= m <= 2 ? 1 : 0;
+    const int64_t era = y / 400;
+    const int64_t yoe = y - era * 400;
+    const int64_t doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    const int64_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    days = era * 146097 + doe - 719468;
+    return true;
+}
+
+TimetableResult timetableBoard(const char* data, size_t len, int64_t now, Board& out,
+                               TimetableInfo* info)
+{
+    if (data == nullptr || len == 0 || len > kMaxTimetableSize) {
+        return TimetableResult::InvalidJson;
+    }
+    SDK::JsonStreamReader json(data, len);
+    if (!json.validate()) {
+        return TimetableResult::InvalidJson;
+    }
+    int32_t schema = 0;
+    if (!json.get("schema", schema)) {
+        return TimetableResult::MissingField;
+    }
+    if (schema != kTimetableSchema) {
+        return TimetableResult::UnsupportedSchema;
+    }
+
+    Board board{};
+    if (!readBoardHeader(json, board)) {
+        return TimetableResult::MissingField;
+    }
+
+    int32_t firstYmd = 0;
+    std::string_view days;
+    if (!json.get("firstDay", firstYmd) || !json.get("days", days)) {
+        return TimetableResult::MissingField;
+    }
+    int64_t firstDay = 0;
+    if (!daysFromYmd(firstYmd, firstDay) || days.empty()) {
+        return TimetableResult::InvalidValue;
+    }
+    const int64_t lastDay = firstDay + static_cast<int64_t>(days.size()) - 1;
+
+    Offset offsets[kMaxUtcOffsets];
+    size_t offsetCount = 0;
+    if (!json.getArrayLength("utcOffsets", offsetCount) || offsetCount == 0) {
+        return TimetableResult::MissingField;
+    }
+    if (offsetCount > kMaxUtcOffsets) {
+        offsetCount = kMaxUtcOffsets;
+    }
+    char query[40];
+    for (size_t i = 0; i < offsetCount; ++i) {
+        std::snprintf(query, sizeof(query), "utcOffsets[%u][0]", static_cast<unsigned>(i));
+        bool ok = json.get(query, offsets[i].from);
+        std::snprintf(query, sizeof(query), "utcOffsets[%u][1]", static_cast<unsigned>(i));
+        ok = ok && json.get(query, offsets[i].offset);
+        if (!ok || offsets[i].offset < -14 * 3600 || offsets[i].offset > 14 * 3600) {
+            return TimetableResult::InvalidValue;
+        }
+    }
+
+    // Line codes of variants: index 0 is the board's line.
+    LineInfo lines[kMaxTimetableLines] = {};
+    size_t lineCount = 0;
+    if (json.getArrayLength("lines", lineCount)) {
+        if (lineCount > kMaxTimetableLines) {
+            lineCount = kMaxTimetableLines;
+        }
+        for (size_t i = 0; i < lineCount; ++i) {
+            std::string_view text;
+            std::snprintf(query, sizeof(query), "lines[%u]", static_cast<unsigned>(i));
+            if (json.get(query, text)) {
+                copyUtf8(lines[i].code, kLineSize, text.data(), text.size());
+            }
+            // Optional colour per line, "" when the network gives none.
+            std::snprintf(query, sizeof(query), "lineColors[%u]", static_cast<unsigned>(i));
+            lines[i].hasColor = json.get(query, text) && parseHexColor(text.data(), text.size(), lines[i].color);
+        }
+    }
+
+    size_t patternCount = 0;
+    if (!json.getArrayLength("patterns", patternCount)) {
+        return TimetableResult::MissingField;
+    }
+
+    const int64_t today = floorDiv(now + offsetAt(offsets, offsetCount, now), 86400);
+
+    // Yesterday's service runs past midnight; tomorrow's starts after tonight's last bus.
+    for (int64_t day = today - 1; day <= today + 1; ++day) {
+        if (day < firstDay || day > lastDay) {
+            continue;
+        }
+        const int p = patternIndex(days[static_cast<size_t>(day - firstDay)]);
+        if (p < 0) {
+            continue;  // no service that day
+        }
+        if (static_cast<size_t>(p) >= patternCount) {
+            return TimetableResult::InvalidValue;
+        }
+        std::string_view times;
+        std::snprintf(query, sizeof(query), "patterns[%d].t", p);
+        if (!json.get(query, times)) {
+            return TimetableResult::MissingField;
+        }
+        std::string_view lineIdx;
+        std::snprintf(query, sizeof(query), "patterns[%d].l", p);
+        const bool hasLines = json.get(query, lineIdx);
+
+        const char* tp = times.data();
+        const char* tend = tp + times.size();
+        const char* lp = hasLines ? lineIdx.data() : nullptr;
+        const char* lend = hasLines ? lp + lineIdx.size() : nullptr;
+        int64_t t = 0;
+        while (nextInt(tp, tend, t)) {
+            int64_t l = 0;
+            if (hasLines && !nextInt(lp, lend, l)) {
+                return TimetableResult::InvalidValue;
+            }
+            if (t < 0 || t > 48 * 3600 || l < 0 || static_cast<size_t>(l) >= kMaxTimetableLines) {
+                return TimetableResult::InvalidValue;
+            }
+            // Local clock time on that service day, then back to UTC with the
+            // offset in force at that moment (correct on clock-change days).
+            const int64_t local = day * 86400 + t;
+            const int64_t guess = local - offsetAt(offsets, offsetCount, local);
+            const int64_t at = local - offsetAt(offsets, offsetCount, guess);
+            if (at > now) {
+                insert(board, at, static_cast<uint8_t>(l), lines);
+            }
+        }
+    }
+
+    board.generatedAt = now;  // a timetable does not go stale like real-time data
+    board.expired = today > lastDay;
+    if (info != nullptr) {
+        info->firstDay = firstDay;
+        info->lastDay = lastDay;
+        info->daysLeft = static_cast<int32_t>(lastDay - today);
+        info->utcOffset = offsetAt(offsets, offsetCount, now);
+    }
+    out = board;
+    return TimetableResult::Ok;
+}
+
+} // namespace Transit
