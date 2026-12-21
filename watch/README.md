@@ -69,8 +69,7 @@ cmake -G "Unix Makefiles" -S watch/Software/App/UnaTransit-CMake -B build/watch-
 ```
 
 It builds, but has not run on a watch yet. To publish it on the UNA store, follow
-[docs/release.md](../docs/release.md). `APP_ID` is a development id until the store issues
-the real one.
+[docs/release.md](../docs/release.md). `APP_ID` is the id the store issued, `6D103B399525D86E`.
 
 Timetables (`timetable.json`, and `timetable-return.json` for the way back) and departures
 files are copied to the app's folder over USB. A departures file can also be pushed to

@@ -8,7 +8,7 @@ set(APP_USER_NAME "Transit")
 set(APP_TYPE "Glance")
 set(DEV_ID "UNA")
 # Development id. The app store issues the id of a published app.
-set(APP_ID "29F6F60C87A97779")
+set(APP_ID "6D103B399525D86E")
 set(RESOURCES_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../../../Resources")
 set(OUTPUT_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../../../Output")
 set(LIBS_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../../Libs")

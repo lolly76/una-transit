@@ -8,12 +8,14 @@ upload; a person signs in to the store, uploads and publishes.
 
 ## Before the first release
 
-1. **Get the store App ID.** Sign in at <https://apps.unawatch.com>, click **Add New**,
-   enter the name and a short description, click **Generate**, and copy the **App ID**.
-2. **Use it everywhere.** Replace the development id `29F6F60C87A97779` with it in
-   `watch/app-manifest.json` (`id`), `watch/Software/App/UnaTransit-CMake/CMakeLists.txt`
-   and `watch/Software/simulator/CMakeLists.txt` (`APP_ID`). The phone app recognises new
-   versions by this id, so it never changes again.
+1. **Store App ID.** The store issued `6D103B399525D86E` (apps.unawatch.com, **Add New**,
+   **Generate**). It is set in `watch/app-manifest.json` (`id`),
+   `watch/Software/App/UnaTransit-CMake/CMakeLists.txt` and
+   `watch/Software/simulator/CMakeLists.txt` (`APP_ID`), and the release script refuses
+   a package where they differ. The phone app recognises new versions by this id, so it
+   never changes again.
+2. **Development builds share it.** A build installed by hand uses the same id and the
+   same folder on the watch, `Apps/6D103B399525D86E/`, as the store version.
 3. **Check the name.** `APP_USER_NAME` in the app's `CMakeLists.txt` is the name on the
    watch and the start of the `.uapp` file name. `name` in the manifest is the store name.
 

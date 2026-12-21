@@ -30,7 +30,7 @@ The comparisons read GTFS times from noon minus 12 hours, as the watch does sinc
 - [ ] Install the build on a physical UNA Watch. Check the display, USB and BLE file transfers, reconnection, battery use and stability over several days. Investigate SDK and linker warnings during hardware validation.
 - [ ] Verify installation and settings through the official UNA app on both Android and iOS.
 - [ ] Run the ten-trip pilot in milestone 4 and record the results. The target is a correct direction and scheduled time on at least nine trips.
-- [ ] Complete the [store release checks](docs/release.md) with the store-issued app ID and test the exact candidate package.
+- [ ] Complete the [store release checks](docs/release.md) with the store-issued app ID and test the exact candidate package. *The store issued `6D103B399525D86E` on 21 December 2026; it is in the manifest and both builds.*
 
 ### Fix plan
 

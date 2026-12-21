@@ -11,7 +11,7 @@ include($ENV{UNA_SDK}/cmake/una-glance-simulator.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/../Libs/libs.cmake)
 
 una_add_glance_simulator(UnaTransitSimulator
-    APP_ID "29F6F60C87A97779"
+    APP_ID "6D103B399525D86E"
     SOURCES ${LIBS_SOURCES}
     INCLUDE_DIRS ${LIBS_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}
 )
