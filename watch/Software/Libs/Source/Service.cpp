@@ -70,6 +70,18 @@ bool fileExists(const SDK::Kernel& kernel, const char* name)
     return file && file->exist();
 }
 
+// Size of a file, 0 when it is missing or cannot be opened.
+size_t fileSize(const SDK::Kernel& kernel, const char* name)
+{
+    auto file = kernel.fs.file(name);
+    if (!file || !file->exist() || !file->open()) {
+        return 0;
+    }
+    const size_t size = file->size();
+    file->close();
+    return size;
+}
+
 // Read a whole file into @p buffer. False if it is missing, too large or unreadable.
 bool readFile(const SDK::Kernel& kernel, const char* name, char* buffer, size_t capacity, size_t& size)
 {
@@ -110,7 +122,9 @@ Service::Service(SDK::Kernel& kernel)
     , mHasLiveBoard(false)
     , mTimetableSize(0)
     , mTimetableLeg(Transit::Leg::Outbound)
-    , mHasLegFile{false, false}
+    , mLegFile{Transit::LegFile::Missing, Transit::LegFile::Missing}
+    , mBrokenSize{0, 0}
+    , mTimetableUnreadable(false)
     , mTimetableDaysLeft(0)
     , mTicks(0)
     , mBadgePixels{}
@@ -286,9 +300,11 @@ void Service::loadSettings()
 
 void Service::loadTimetable()
 {
-    mHasLegFile[0] = fileExists(mKernel, Transit::kTimetableFile);
-    mHasLegFile[1] = fileExists(mKernel, Transit::kReturnTimetableFile);
-    loadAnyLeg();
+    mLegFile[0] = fileExists(mKernel, Transit::kTimetableFile) ? Transit::LegFile::Usable
+                                                               : Transit::LegFile::Missing;
+    mLegFile[1] = fileExists(mKernel, Transit::kReturnTimetableFile) ? Transit::LegFile::Usable
+                                                                     : Transit::LegFile::Missing;
+    mTimetableSize = 0;
 }
 
 bool Service::loadLeg(Transit::Leg leg)
@@ -300,46 +316,81 @@ bool Service::loadLeg(Transit::Leg leg)
         LOG_INFO("Timetable: %u bytes from %s\n", static_cast<unsigned>(size), legFile(leg));
         return true;
     }
-    mHasLegFile[legIndex(leg)] = false;
+    mBrokenSize[legIndex(leg)] = size;
+    mLegFile[legIndex(leg)] = Transit::LegFile::Broken;
     mTimetableSize = 0;
     return false;
 }
 
-void Service::loadAnyLeg()
+void Service::markBroken(Transit::Leg leg)
 {
-    // Either file will do until the local time is known from it.
-    if (mHasLegFile[0] && loadLeg(Transit::Leg::Outbound)) {
-        return;
-    }
-    if (mHasLegFile[1]) {
-        loadLeg(Transit::Leg::Return);
+    // Not parsed again every few seconds; recheckBrokenLegs() notices a new copy.
+    mBrokenSize[legIndex(leg)] = mTimetableSize;
+    mLegFile[legIndex(leg)] = Transit::LegFile::Broken;
+    mTimetableSize = 0;
+}
+
+void Service::recheckBrokenLegs()
+{
+    for (Transit::Leg leg : {Transit::Leg::Outbound, Transit::Leg::Return}) {
+        const size_t i = legIndex(leg);
+        const bool exists = fileExists(mKernel, legFile(leg));
+        if (mLegFile[i] == Transit::LegFile::Missing) {
+            if (exists) {
+                mLegFile[i] = Transit::LegFile::Usable;  // copied while the glance is open
+            }
+        } else if (mLegFile[i] == Transit::LegFile::Broken) {
+            // A new copy usually has another size; one of the same size is found
+            // by reading the file again now and then.
+            const bool retry = (mTicks / kReloadEveryTicks) % kRetryBrokenEvery == 0;
+            if (!exists) {
+                mLegFile[i] = Transit::LegFile::Missing;
+            } else if (retry || fileSize(mKernel, legFile(leg)) != mBrokenSize[i]) {
+                mLegFile[i] = Transit::LegFile::Usable;
+            }
+        }
     }
 }
 
-bool Service::timetableBoardAt(int64_t now, Transit::Board& board, Transit::TimetableInfo& info)
+Service::TimetableState Service::timetableBoardAt(int64_t now, Transit::Board& board,
+                                                  Transit::TimetableInfo& info)
 {
-    // A switch to the other file, then possibly a broken file to fall back from.
-    for (int attempt = 0; attempt < 3 && mTimetableSize > 0; ++attempt) {
+    using Transit::Leg;
+    using Transit::LegFile;
+    // Any readable file gives the local time, which decides the leg to show.
+    // At most: a first file, a switch to the other, and a broken one on the way.
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        if (mTimetableSize == 0) {
+            const Leg first = mLegFile[legIndex(mTimetableLeg)] == LegFile::Usable ? mTimetableLeg
+                              : (mTimetableLeg == Leg::Outbound ? Leg::Return : Leg::Outbound);
+            if (mLegFile[legIndex(first)] != LegFile::Usable) {
+                break;  // nothing left to read
+            }
+            if (!loadLeg(first)) {
+                continue;
+            }
+        }
         board = Transit::Board{};
         const Transit::TimetableResult result =
             Transit::timetableBoard(sTimetable, mTimetableSize, now, board, &info,
                                     Transit::timetableLeadSec(mSettings));
         if (result != Transit::TimetableResult::Ok) {
             LOG_WARNING("Ignoring %s: error %d\n", legFile(mTimetableLeg), static_cast<int>(result));
-            mHasLegFile[legIndex(mTimetableLeg)] = false;  // do not parse it every few seconds
-            mTimetableSize = 0;
-            loadAnyLeg();
+            markBroken(mTimetableLeg);
             continue;
         }
-        const Transit::Leg wanted = Transit::legAt(mSettings, now, info.utcOffset);
-        if (wanted == mTimetableLeg || !mHasLegFile[legIndex(wanted)]) {
-            return true;  // with a single file, it is shown all day
+        const Transit::LegChoice choice =
+            Transit::chooseLeg(Transit::legAt(mSettings, now, info.utcOffset), mLegFile[0], mLegFile[1]);
+        if (!choice.show) {
+            break;
         }
-        if (!loadLeg(wanted)) {
-            loadAnyLeg();
+        if (choice.leg == mTimetableLeg) {
+            return TimetableState::Shown;
         }
+        loadLeg(choice.leg);  // a failure marks it broken; the next turn decides again
     }
-    return false;
+    const bool broken = mLegFile[0] == LegFile::Broken || mLegFile[1] == LegFile::Broken;
+    return broken ? TimetableState::Unreadable : TimetableState::None;
 }
 
 bool Service::readLiveBoard()
@@ -365,27 +416,34 @@ bool Service::readLiveBoard()
 void Service::reloadBoard()
 {
     readLiveBoard();
+    recheckBrokenLegs();
 
     // Fresh real-time data first, then the timetable, then old real-time data.
     const int64_t now = static_cast<int64_t>(std::time(nullptr));
     const bool liveFresh = mHasLiveBoard &&
-                           now - mLiveBoard.generatedAt <= Transit::staleAfterSec(mSettings);
-    if (!liveFresh && mTimetableSize > 0) {
+                           Transit::isFresh(mLiveBoard.generatedAt, now, Transit::staleAfterSec(mSettings));
+    mTimetableUnreadable = false;
+    if (!liveFresh) {
         Transit::Board board{};
         Transit::TimetableInfo info{};
-        if (timetableBoardAt(now, board, info)) {
+        const TimetableState state = timetableBoardAt(now, board, info);
+        if (state == TimetableState::Shown) {
             Transit::applySettings(mSettings, board, true);
             mBoard = board;
             mHasBoard = true;
             mBoardFromTimetable = true;
-            mTimetableDaysLeft = info.daysLeft;
+            // No renewal notice for a timetable that has not started yet.
+            mTimetableDaysLeft = info.started ? info.daysLeft : INT32_MAX;
             return;
         }
+        mTimetableUnreadable = state == TimetableState::Unreadable;
     }
     if (mHasLiveBoard) {
         mBoard = mLiveBoard;
         mHasBoard = true;
         mBoardFromTimetable = false;
+    } else {
+        mHasBoard = false;  // never keep the board of a timetable that is no longer shown
     }
 }
 
@@ -398,16 +456,18 @@ void Service::refresh()
     char place[GLANCE_TEXT_SIZE];
     char value[GLANCE_TEXT_SIZE];
     Transit::formatGlance(board, advice, place, sizeof(place), value, sizeof(value));
+    // A timetable that is on the watch but cannot be used is not the same as none.
+    const bool unreadable = board == nullptr && mTimetableUnreadable;
+    if (unreadable) {
+        std::snprintf(value, sizeof(value), "Timetable error");
+    }
 
-    // A timetable about to run out takes the direction's place, so the rider
-    // copies a new one in time.
+    // A timetable about to run out: the notice alternates with the direction,
+    // which stays the only sign of the way the glance is showing.
+    char notice[GLANCE_TEXT_SIZE];
     if (board != nullptr && mBoardFromTimetable && !board->expired &&
-        mTimetableDaysLeft <= Transit::kTimetableWarnDays) {
-        if (mTimetableDaysLeft <= 0) {
-            std::snprintf(place, sizeof(place), "Update today");
-        } else {
-            std::snprintf(place, sizeof(place), "Update in %dd", static_cast<int>(mTimetableDaysLeft));
-        }
+        Transit::renewalNotice(mTimetableDaysLeft, notice, sizeof(notice)) && Transit::renewalTurn(mTicks)) {
+        std::snprintf(place, sizeof(place), "%s", notice);
     }
 
     // The badge shows the advised departure's line, which may be a variant.
@@ -416,6 +476,7 @@ void Service::refresh()
     if (board != nullptr) {
         const char* code = Transit::lineOf(*board, advice.departureIndex);
         Transit::foldToAscii(code, std::strlen(code), line, sizeof(line));
+        Transit::fitBadgeCode(line, sizeof(line), false);
         badgeColor = Transit::lineColorOf(*board, advice.departureIndex, Transit::kDefaultLineColor);
     }
     const uint8_t badgeText = (board != nullptr && board->hasLineTextColor &&
@@ -434,7 +495,7 @@ void Service::refresh()
     // The departure after the advised one, with its badge when it is another
     // line or a variant.
     char altText[GLANCE_TEXT_SIZE];
-    Transit::formatAlternative(advice, altText, sizeof(altText));
+    Transit::formatAlternative(advice, altText, sizeof(altText), board);
     if (!mSettings.showNext) {
         altText[0] = '\0';
     }
@@ -444,10 +505,12 @@ void Service::refresh()
         const char* code = Transit::lineOf(*board, advice.alternativeIndex);
         if (std::strcmp(code, Transit::lineOf(*board, advice.departureIndex)) != 0) {
             Transit::foldToAscii(code, std::strlen(code), altLine, sizeof(altLine));
+            Transit::fitBadgeCode(altLine, sizeof(altLine), true);
             altColor = Transit::lineColorOf(*board, advice.alternativeIndex, Transit::kDefaultLineColor);
         }
     }
-    showAdvice(value, colorFor(advice.action), altLine, altColor, altText);
+    showAdvice(value, unreadable ? colorFor(Transit::Action::Expired) : colorFor(advice.action),
+               altLine, altColor, altText);
 }
 
 void Service::showAdvice(const char* value, uint8_t color, const char* altLine, uint8_t altColor,
@@ -483,6 +546,7 @@ void Service::showAdvice(const char* value, uint8_t color, const char* altLine, 
         mAltBadgeText.invalidate();
         mAltText.hide();
         mAltText.invalidate();
+        LOG_INFO("Advice: %s\n", value);
         return;
     }
 
@@ -522,6 +586,7 @@ void Service::showAdvice(const char* value, uint8_t color, const char* altLine, 
                  {static_cast<uint16_t>(layout.altTextWidth + 4), kTextH})
         .setText(alt);
     mAltText.show();
+    LOG_INFO("Advice: %s | %s%s%s\n", value, altLine, altLine[0] != '\0' ? " " : "", alt);
 }
 
 void Service::showTitle(const char* line, const char* place, uint8_t badgeColor, uint8_t badgeText)
@@ -563,6 +628,8 @@ void Service::showTitle(const char* line, const char* place, uint8_t badgeColor,
     // A few pixels of slack: the simulator draws a slightly wider font.
     mPlace.pos({static_cast<uint16_t>(kMarginX + layout.textX), textY}, {static_cast<uint16_t>(textW + 4), kTextH})
         .setText(text);
+    // The simulator tests read these two log lines to check what is on screen.
+    LOG_INFO("Title: %s%s%s\n", line, line[0] != '\0' ? " " : "", text);
 }
 
 void Service::sendUpdate()
@@ -570,11 +637,18 @@ void Service::sendUpdate()
     if (!mGlanceUI.isInvalid()) {
         return;
     }
+    // The form stays invalid until the kernel has taken the update, so a failed
+    // send is tried again on the next tick instead of leaving an old instruction.
+    bool sent = false;
     if (auto upd = SDK::make_msg<SDK::Message::RequestGlanceUpdate>(mKernel)) {
         upd->name           = APP_NAME;
         upd->controls       = mGlanceUI.data();
         upd->controlsNumber = static_cast<uint32_t>(mGlanceUI.size());
-        upd.send(100);
+        sent = upd.send(100);
     }
-    mGlanceUI.setValid();
+    if (sent) {
+        mGlanceUI.setValid();
+    } else {
+        LOG_WARNING("Glance update not sent; trying again on the next tick\n");
+    }
 }

@@ -32,7 +32,7 @@ The local audit covered [75e0b13](https://github.com/lolly76/una-transit/commit/
 
 ### Fix plan
 
-40 defects and improvements were open on 21 December 2026. They are fixed in the batches below, top to bottom, and in the order listed inside a batch.
+40 defects and improvements were open on 21 December 2026. They are fixed in the batches below, top to bottom, and in the order listed inside a batch. Each issue carries two labels: its batch (`batch 1: wrong instruction`) and its position in the plan (`order 03`).
 
 | Batch | What is at stake | Issues, in order | Gate |
 |---|---|---|---|
@@ -43,19 +43,20 @@ The local audit covered [75e0b13](https://github.com/lolly76/una-transit/commit/
 | 4. Display | The glance is correct but hard to read or unclear. | [#28](https://github.com/lolly76/una-transit/issues/28), [#44](https://github.com/lolly76/una-transit/issues/44), [#11](https://github.com/lolly76/una-transit/issues/11), [#29](https://github.com/lolly76/una-transit/issues/29), [#30](https://github.com/lolly76/una-transit/issues/30), [#15](https://github.com/lolly76/una-transit/issues/15), [#48](https://github.com/lolly76/una-transit/issues/48), [#47](https://github.com/lolly76/una-transit/issues/47), [#16](https://github.com/lolly76/una-transit/issues/16) | Blocks public release |
 | 5. Release tooling and efficiency | Release script, remaining documentation and battery use. | [#33](https://github.com/lolly76/una-transit/issues/33), [#32](https://github.com/lolly76/una-transit/issues/32), [#14](https://github.com/lolly76/una-transit/issues/14) | Blocks public release |
 
-Decisions to take before the fix is written:
+**Status on 21 December 2026:** every issue of the plan except [#14](https://github.com/lolly76/una-transit/issues/14) is fixed on the branch `claude/inspiring-goldberg-0a2cyr`, with a test for each, and waits for the checks on the maintainer's computer (unit tests, simulator, `.uapp` build, then the feeds of the [validation status](#validation-status)) before it is merged. On the cloud session that wrote the fixes, 43 tool tests, 78 watch tests and 33 simulator tests pass; the `.uapp` build, a real watch and the real feeds were not available there. [#14](https://github.com/lolly76/una-transit/issues/14) stays open: it asks for a measurement of the current draw before and after, which needs a watch.
 
-- [#8](https://github.com/lolly76/una-transit/issues/8): follow the GTFS definition (noon minus 12 h) or wall-clock times, in the tool or on the watch. Check how LiA encodes its night buses on clock-change days first.
-- [#35](https://github.com/lolly76/una-transit/issues/35): how far ahead of the watch's clock a live file may be dated and still count as fresh.
-- [#40](https://github.com/lolly76/una-transit/issues/40): leave request-only departures out with a warning, or show them with their condition.
-- [#42](https://github.com/lolly76/una-transit/issues/42): the range of service-day times both the tool and the watch support.
-- [#30](https://github.com/lolly76/una-transit/issues/30), [#15](https://github.com/lolly76/una-transit/issues/15) and [#48](https://github.com/lolly76/una-transit/issues/48): one design for a departure that is hours or days away, since all three change the same line of text.
+Decisions taken with the maintainer:
 
-Already partly done: [#32](https://github.com/lolly76/una-transit/issues/32). The release guide and the READMEs were rewritten on 21 December; step 5 of the release guide, the table in `watch/README.md` and the comment at the top of `Service.hpp` remain.
+- [#8](https://github.com/lolly76/una-transit/issues/8): timetable times count from noon minus 12 hours, as GTFS defines them, on the watch. How LiA encodes its night buses on clock-change days is still to be checked on the real feed.
+- [#35](https://github.com/lolly76/una-transit/issues/35): a live file dated ahead of the watch's clock by more than the "Old data after" setting counts as old.
+- [#40](https://github.com/lolly76/una-transit/issues/40): trips boarded or left on request only are left out of the timetable, with a warning that counts them.
+- [#42](https://github.com/lolly76/una-transit/issues/42): 48:00:00 is the latest service-day time on both sides; the tool leaves later departures out with a warning.
+
+Chosen while fixing, to be confirmed on a watch: for [#30](https://github.com/lolly76/una-transit/issues/30), [#15](https://github.com/lolly76/una-transit/issues/15) and [#48](https://github.com/lolly76/una-transit/issues/48), a wait of 90 minutes or more reads as a clock time (`Leave at 05:54`), and a departure a day or more away reads `Next Mon 06:12` after a look of up to a week of days ahead.
 
 #### Workflow for one fix
 
-The project uses no GitHub-hosted runners: every check runs on the developer's computer, and its result is pasted into the pull request.
+The project uses no GitHub-hosted runners. A Claude Code session on the maintainer's own computer, which has the SDK, the toolchain and the feeds, acts as the runner: it runs every check below and pastes the results into the pull request.
 
 1. **Pick** the next issue of the plan. One issue is one branch and one pull request. Group two issues only when they change the same function, and say so in the pull request.
 2. **Reproduce** it with a test that fails: a unit test in `watch/Tests` or `tools/tests`, or a simulator scenario when the defect is what the glance shows. Use the reproduction and the acceptance criteria written in the issue.
@@ -100,7 +101,7 @@ A fix that can only be confirmed on a watch (display, transfers, battery) stays 
 
 - Write a timetable tool that runs on any computer (Python, no phone): it reads an operator's GTFS feed, keeps the rider's stops and directions, and writes a compact timetable file with its service calendar. *Done: [`tools/make_timetable.py`](tools/make_timetable.py), [timetable file](docs/timetable-file.md).*
 - Copy the timetable file to the watch over USB; the watch mounts as a drive on Windows, macOS and Linux. Later, the UNA app can deliver it (milestone 5). *Documented; not yet tried on a watch.*
-- On the watch, compute the next departures for today's service day, including services after midnight, holidays and no service. Mark every departure as scheduled, never live, and warn when the timetable is about to expire. *Implemented. Clock changes remain under review in [#8](https://github.com/lolly76/una-transit/issues/8).*
+- On the watch, compute the next departures for today's service day, including services after midnight, holidays and no service. Mark every departure as scheduled, never live, and warn when the timetable is about to expire. *Implemented. On clock-change days, times count from noon minus 12 hours, as GTFS defines them; to be checked against the LiA night buses on such a day.*
 - Test both directions of the pilot commute (C3 between P. de Justice and Amiral Mouchez, in Le Havre) and at least one line of another mode, such as a tram. *Done in the simulator with the LiA feed of 20 December 2026 (C3 both ways, tram A): the watch's departures match the feed's. Still to check on a watch, on the way home.*
 - Let the rider pick the stop and direction in the UNA app, from the stops of the timetable on the watch. The UNA app cannot read the timetable today, so for now they are chosen when the timetable is made.
 

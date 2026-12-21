@@ -43,6 +43,10 @@ const char* asciiFor(uint32_t cp)
     }
     switch (cp) {
         case 0x00A0: return " ";    // no-break space
+        case 0x00AA: return "a";    // feminine ordinal
+        case 0x00B0: return "o";    // degree sign, as in "n°5"
+        case 0x00B7: return ".";    // middle dot, as in "Paral·lel"
+        case 0x00BA: return "o";    // masculine ordinal
         case 0x00AB: return "\"";   // left guillemet
         case 0x00BB: return "\"";   // right guillemet
         case 0x2010: case 0x2011: case 0x2012: case 0x2013: case 0x2014: return "-";
@@ -93,6 +97,9 @@ size_t foldToAscii(const char* src, size_t srcLen, char* dst, size_t dstSize)
     while (i < srcLen && s[i] != '\0') {
         uint32_t cp = 0;
         i += decode(s, srcLen, i, cp);
+        if (cp >= 0x0300 && cp <= 0x036F) {
+            continue;  // a combining accent after its letter (decomposed text)
+        }
         char single[2] = {static_cast<char>(cp), '\0'};
         const char* ascii = cp < 0x80 ? single : asciiFor(cp);
         size_t len = 0;

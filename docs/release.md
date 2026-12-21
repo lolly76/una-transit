@@ -36,7 +36,8 @@ upload; a person signs in to the store, uploads and publishes.
 
    It refuses a dirty tree, a missing tag or mismatched ids, runs the unit and simulator
    tests, builds the `.uapp` from scratch and writes `dist/UnaTransit_<version>.zip`.
-5. Install that exact `.uapp` on a watch and check it, with a departures file sent over BLE.
+5. Install that exact `.uapp` on a watch, copy a `timetable.json` made with
+   `tools/make_timetable.py` to it and check the glance.
 6. Push the tag.
 7. On the store, open the app's page, **Version** tab, **Upload New**, choose the zip, then
    **Release** and **Confirm and Publish**.

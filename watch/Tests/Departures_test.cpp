@@ -87,9 +87,37 @@ TEST(ParseBoard, EmptyDeparturesMeansNoService)
 TEST(ParseBoard, KeepsAtMostFourDepartures)
 {
     Board board{};
-    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","departures":
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":0,"line":"C3","departures":
         [{"at":1},{"at":2},{"at":3},{"at":4},{"at":5},{"at":6}]})", board), ParseResult::Ok);
     EXPECT_EQ(board.count, kMaxDepartures);
+    EXPECT_EQ(board.departures[3].at, 4);
+}
+
+TEST(ParseBoard, KeepsTheFourEarliestWhateverTheirOrder)
+{
+    Board board{};
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":1000,"line":"C3","departures":
+        [{"at":5000},{"at":6000},{"at":7000},{"at":8000},{"at":2000,"line":"C3b"}]})", board),
+              ParseResult::Ok);
+    ASSERT_EQ(board.count, kMaxDepartures);
+    EXPECT_EQ(board.departures[0].at, 2000);
+    EXPECT_STREQ(board.departures[0].line, "C3b");
+    EXPECT_EQ(board.departures[3].at, 7000);
+}
+
+TEST(ParseBoard, DeparturesAlreadyGoneDoNotTakeAPlace)
+{
+    // Four entries that had left when the data was obtained, then two to come.
+    Board board{};
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":1000,"line":"C3","walkSec":60,"departures":
+        [{"at":900},{"at":950},{"at":980},{"at":990},{"at":2000},{"at":2600}]})", board),
+              ParseResult::Ok);
+    ASSERT_EQ(board.count, 2u);
+    EXPECT_EQ(board.departures[0].at, 2000);
+    const Advice a = advise(&board, 1000);
+    EXPECT_EQ(a.action, Action::Wait);
+    EXPECT_EQ(a.departureIndex, 0);
+    EXPECT_EQ(a.alternativeIndex, 1);
 }
 
 TEST(ParseBoard, RejectsBadInput)
@@ -208,6 +236,26 @@ TEST(Advise, FutureTimestampCountsAsFresh)
 {
     const Board b = makeBoard(kNow + 30, 0, 0, {kNow + 600});
     EXPECT_EQ(advise(&b, kNow).dataAgeSec, 0);
+    EXPECT_EQ(advise(&b, kNow).action, Action::Wait);
+}
+
+TEST(Advise, DataDatedTooFarAheadIsNotTrusted)
+{
+    // Up to the stale threshold ahead is clock skew; beyond, the age is unknown.
+    const Board edge = makeBoard(kNow + 120, 0, 0, {kNow + 600});
+    EXPECT_EQ(advise(&edge, kNow).action, Action::Wait);
+    const Board ahead = makeBoard(kNow + 121, 0, 0, {kNow + 600});
+    EXPECT_EQ(advise(&ahead, kNow).action, Action::Stale);
+    const Board tomorrow = makeBoard(kNow + 86400, 0, 0, {});
+    EXPECT_EQ(advise(&tomorrow, kNow).action, Action::Stale);
+    // The rider's own threshold applies both ways.
+    EXPECT_EQ(advise(&ahead, kNow, 600).action, Action::Wait);
+
+    EXPECT_TRUE(isFresh(kNow, kNow, 120));
+    EXPECT_TRUE(isFresh(kNow - 120, kNow, 120));
+    EXPECT_FALSE(isFresh(kNow - 121, kNow, 120));
+    EXPECT_TRUE(isFresh(kNow + 120, kNow, 120));
+    EXPECT_FALSE(isFresh(kNow + 121, kNow, 120));
 }
 
 TEST(FormatGlance, Texts)
@@ -355,4 +403,129 @@ TEST(Advise, AlternativeCountsToDepartureWhenTooLate)
     char text[16];
     formatAlternative(a, text, sizeof(text));
     EXPECT_STREQ(text, "5 min");
+}
+
+TEST(ParseBoard, RejectsAMalformedWalkOrMarginInsteadOfDroppingIt)
+{
+    Board board{};
+    board.walkSec = 42;
+    for (const char* bad : {R"("wrong")", R"("")", "300.5", "true", "null", "[300]", "-5", "1e3"}) {
+        const std::string walk = std::string(R"({"schema":1,"generatedAt":5,"line":"C3","walkSec":)") + bad +
+                                 R"(,"departures":[]})";
+        EXPECT_EQ(parse(walk, board), ParseResult::InvalidValue) << bad;
+        const std::string margin = std::string(R"({"schema":1,"generatedAt":5,"line":"C3","bufferSec":)") +
+                                   bad + R"(,"departures":[]})";
+        EXPECT_EQ(parse(margin, board), ParseResult::InvalidValue) << bad;
+    }
+    EXPECT_EQ(board.walkSec, 42);  // the last good board is kept
+
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","walkSec":0,"bufferSec":3600,"departures":[]})",
+                    board), ParseResult::Ok);
+    EXPECT_EQ(board.walkSec, 0);
+    EXPECT_EQ(board.bufferSec, 3600);
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","departures":[]})", board), ParseResult::Ok);
+    EXPECT_EQ(board.walkSec, 0);  // omitted: the documented default
+    // A number written as a string still gives the value that was meant.
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","walkSec":"300","departures":[]})", board),
+              ParseResult::Ok);
+    EXPECT_EQ(board.walkSec, 300);
+}
+
+TEST(Departures, JsonEscapesAreDecodedBeforeCutting)
+{
+    Board b{};
+    const std::string json = R"({"schema":1,"generatedAt":5,"line":"C\u0033","stop":"Gare \"Centre\" A\/B",)"
+                             R"("direction":"H\u00f4tel \"Dieu\"","departures":[{"at":100,"line":"T\u00e9"}]})";
+    ASSERT_EQ(parseBoard(json.data(), json.size(), b), ParseResult::Ok);
+    EXPECT_STREQ(b.line, "C3");
+    EXPECT_STREQ(b.stop, "Gare \"Centre\" A/B");
+    EXPECT_STREQ(b.direction, "H\xC3\xB4tel \"Dieu\"");
+    EXPECT_STREQ(b.departures[0].line, "T\xC3\xA9");
+
+    char out[8];
+    copyJsonText(out, sizeof(out), R"(a\\b\n\ud83d\ude8c!)", 19);  // backslash, newline, a bus emoji
+    EXPECT_STREQ(out, "a\\b ");  // the four-byte emoji does not fit whole in what is left
+    char wide[16];
+    copyJsonText(wide, sizeof(wide), R"(\ud83d\ude8c\ud83dx\u12)", 24);
+    EXPECT_STREQ(wide, "\xF0\x9F\x9A\x8C?x?12");  // a pair, half a pair, a cut escape
+}
+
+namespace
+{
+// 22:01 in Paris on Sunday 2026-12-20; the next departures are at 06:00 and 06:30.
+constexpr int64_t kLateEvening = 1797800460;
+
+Board nightBoard(int64_t first, bool localTime)
+{
+    Board b{};
+    std::strcpy(b.line, "C3");
+    b.walkSec = 300;
+    b.bufferSec = 60;
+    b.generatedAt = kLateEvening;
+    b.count = 2;
+    b.departures[0].at = first;
+    b.departures[1].at = first + 1800;
+    b.hasLocalTime = localTime;
+    b.departures[0].utcOffset = b.departures[1].utcOffset = 3600;
+    return b;
+}
+
+void texts(const Board& b, std::string& value, std::string& alt)
+{
+    char place[32], v[32], a[32];
+    const Advice advice = advise(&b, kLateEvening);
+    formatGlance(&b, advice, place, sizeof(place), v, sizeof(v));
+    formatAlternative(advice, a, sizeof(a), &b);
+    value = v;
+    alt = a;
+}
+}
+
+TEST(Format, LongWaitsAreNotCountedInMinutes)
+{
+    std::string value, alt;
+    texts(nightBoard(1797829200, true), value, alt);  // 06:00 on Monday
+    EXPECT_EQ(value, "Leave at 05:54");
+    EXPECT_EQ(alt, "06:24");
+    texts(nightBoard(1797829200, false), value, alt);  // a departures file: no local time
+    EXPECT_EQ(value, "Leave in 7h53");
+    EXPECT_EQ(alt, "8h23");
+    texts(nightBoard(kLateEvening + 95 * 60, true), value, alt);  // leave in 89 min: still minutes
+    EXPECT_EQ(value, "Leave in 89 min");
+    EXPECT_EQ(alt, "00:00");  // leave at midnight for the 00:06
+    texts(nightBoard(1798002720, true), value, alt);  // Wednesday 06:12
+    EXPECT_EQ(value, "Next Wed 06:12");
+    EXPECT_EQ(alt, "");  // days ahead, one departure is enough
+    texts(nightBoard(1798693920, true), value, alt);  // eleven days on
+    EXPECT_EQ(value, "Next 31 Dec 06:12");
+    EXPECT_EQ(alt, "");
+    texts(nightBoard(1798866720, true), value, alt);
+    EXPECT_EQ(value, "Next 2 Jan 06:12");
+
+    // The clock goes back an hour between the two: each has its own offset.
+    Board change = nightBoard(1797829200, true);
+    change.departures[0].utcOffset = 7200;
+    texts(change, value, alt);
+    EXPECT_EQ(value, "Leave at 06:54");
+    EXPECT_EQ(alt, "06:24");
+
+    // The one after is a day away or more: it would need its day, so it is left out.
+    Board gap = nightBoard(kLateEvening + 20 * 60, true);
+    gap.departures[1].at = kLateEvening + 30 * 3600;
+    texts(gap, value, alt);
+    EXPECT_EQ(value, "Leave in 14 min");
+    EXPECT_EQ(alt, "");
+
+    // Old data keeps the same units.
+    Board old = nightBoard(1797829200, false);
+    old.generatedAt = kLateEvening - 600;
+    texts(old, value, alt);
+    EXPECT_EQ(value, "7h59? old data");
+
+    // Too late for the first, which leaves in more than 90 minutes: a two-hour walk.
+    Board far = nightBoard(kLateEvening + 100 * 60, true);
+    far.walkSec = 2 * 3600;
+    far.count = 1;
+    texts(far, value, alt);
+    EXPECT_EQ(value, "Next at 23:41");
 }

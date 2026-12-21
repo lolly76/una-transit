@@ -24,6 +24,8 @@ SCENARIOS = {
     "stale": {"age": 480, "departures": [(420, True), (1020, False)]},
     # Leave in 4 min; if that bus is missed, a short-turn variant 15 min later.
     "variant": {"age": 10, "departures": [(600, True), (1500, False, "C3b")]},
+    # The next bus is eight hours away: hours, not hundreds of minutes.
+    "far": {"age": 10, "departures": [(8 * 3600, False), (9 * 3600, False)]},
     # No more service tonight.
     "none": {"age": 10, "departures": []},
 }
@@ -73,6 +75,11 @@ def main(argv=None):
     parser.add_argument("--walk", type=int, default=300, help="walking time in seconds")
     parser.add_argument("--buffer", type=int, default=60, help="personal margin in seconds")
     args = parser.parse_args(argv)
+    for option in ("line_color", "line_text_color"):
+        value = (getattr(args, option) or "").lstrip("#").upper()
+        if value and not (len(value) == 6 and all(c in "0123456789ABCDEF" for c in value)):
+            parser.error(f"--{option.replace('_', '-')} must be six hex digits like 3FA435")
+        setattr(args, option, value or None)
 
     now = args.now if args.now is not None else int(time.time())
     board = build(args.scenario, now, args.line, args.stop, args.direction, args.walk, args.buffer,

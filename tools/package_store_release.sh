@@ -25,6 +25,9 @@ fail() { echo "error: $*" >&2; exit 1; }
 # 1. Manifest, ids and tag agree, and the tree is clean.
 cmake_id="$(sed -n 's/^set(APP_ID "\([0-9A-F]*\)")/\1/p' "$cmake_file")"
 [ "$cmake_id" = "$app_id" ] || fail "APP_ID $cmake_id in $cmake_file differs from id $app_id in $manifest"
+sim_file="watch/Software/simulator/CMakeLists.txt"
+sim_id="$(sed -n 's/^ *APP_ID "\([0-9A-F]*\)".*/\1/p' "$sim_file")"
+[ "$sim_id" = "$app_id" ] || fail "APP_ID $sim_id in $sim_file differs from id $app_id in $manifest"
 [ -z "$(git status --porcelain)" ] || fail "uncommitted changes; commit them first"
 tag="apps-v$version"
 [ "$(git rev-parse -q --verify "refs/tags/$tag^{commit}" || true)" = "$(git rev-parse HEAD)" ] \

@@ -38,7 +38,34 @@ Windows, if it reports an unknown time zone, run `pip install tzdata` once.
 
 Trips that a feed gives as a frequency (`frequencies.txt`) are included when their times are
 fixed (`exact_times` 1). Those with only an approximate interval ("about every 10 minutes") are
-left out with a warning, since the watch would show them as exact. A day with more than 400
+left out with a warning, since the watch would show them as exact. The tool
+also leaves out, each with a warning that counts them: trips that can only be boarded or left
+on request (`pickup_type` or `drop_off_type` 2 or 3: the rider must call the operator or ask
+the driver), trips with no time at the boarding stop, and departures more than 48 hours after
+the start of their service day, the latest the watch reads. A trip that passes the boarding
+stop twice gives two departures.
+
+When the next departure is 90 minutes away or more, the glance gives a clock time instead of
+minutes: `Leave at 05:54`, with the departure after it as `06:24` (`Leave in 7h53` and `8h53` from a departures file, which carries no local time). When it is a day away or
+more (a Sunday without service, a timetable that starts later), the glance looks up to a week
+of days ahead and reads `Next Mon 06:12`, or `Next 31 Dec 06:12` from six days on, without the departure after it. A
+timetable that has not started does not ask to be renewed.
+
+`--from` and `--to` take a stop id, a full stop name, or part of a name when it points at one
+name only; stops that share a name (the two sides of a road) are taken together. Every `--line`
+must exist in the feed; a line is named by its short name, else its long name, else its
+route id. The tool warns when a line code is longer than the 7 bytes the watch shows, or a stop
+or direction longer than 31 bytes, and refuses two lines that the watch could not tell apart.
+A value it cannot read (a time, a date, a colour) is reported with its table and line. A feed
+with no time zone needs `--timezone`.
+
+The period stops on the last day the feed has for the chosen lines (and at `feed_end_date`
+when the feed has a `feed_info.txt`), so the watch asks for a new timetable at the right time
+instead of showing days without departures. When the service day before the first day has
+departures after midnight, the file starts one day earlier, with those departures only. With
+`--return-out`, both files are written or neither.
+
+A day with more than 400
 departures is refused rather than cut short.
 
 The tool prints the days covered, the number of departures a day and the file size. The watch
@@ -52,8 +79,9 @@ file. An app installed from the UNA store is in `Apps/<its app ID>/`. Leave the 
 the folder alone, eject the drive, then unplug. The glance reads the timetable each time it
 opens; no restart is needed for a new timetable.
 
-Make a new timetable before it runs out. Three days before, the glance shows
-`Update in 3d` in place of the direction; after the last day it shows `Timetable expired`.
+Make a new timetable before it runs out. From three days before, the title alternates between
+the direction and `Update in 3d` (`Update today` on the last day), so the direction stays
+readable; after the last day the glance shows `Timetable expired`.
 
 ## Way out and way back
 
@@ -62,6 +90,12 @@ With both files on the watch, the glance follows `timetable.json` from midnight 
 in the UNA app ([settings](settings.md)). The direction on the glance says which way it is
 showing. With only one of the files, the glance shows it all day.
 
+A file that is on the watch but cannot be used (cut short by an interrupted copy, larger than
+16 KiB, or not a timetable) shows `Timetable error`, not `No data yet`. When it is the file
+for the current time of day, the glance does not fall back on the other direction: it would
+tell the rider to leave for the opposite trip. Copy the file again; the glance picks up the
+new copy within half a minute.
+
 The glance has no buttons, so the direction cannot be switched on the watch itself: the
 watch's system gives a glance no button presses. A rider who goes home earlier one day sees
 the way out until the switch time, unless they change it in the UNA app.
@@ -69,7 +103,8 @@ the way out until the switch time, unless they change it in the UNA app.
 ## Which data the glance uses
 
 1. Departures from `departures.json` ([departures file](departures-file.md)) while they are
-   fresh, for real-time data.
+   fresh, for real-time data. A file dated more than the "Old data after" time ahead of the
+   watch's clock is not fresh.
 2. Otherwise the timetable. Its departures are scheduled times and never go stale.
 3. Otherwise old data from `departures.json`, marked old.
 
@@ -110,8 +145,10 @@ the timetable; without them, the defaults are 5 and 1 minutes.
 | `firstDay` | yes | First service day, as the number YYYYMMDD. |
 | `days` | yes | One character per service day from `firstDay`: `a` to `z` then `A` to `Z` pick a pattern, `.` means no service. Holidays and school holidays are already resolved by the tool. |
 | `utcOffsets` | yes | Pairs `[unix, offset]`: from that instant on, local time is UTC plus `offset` seconds. Covers every clock change in the period, so the watch needs no time-zone database. |
-| `patterns` | yes | The departures of one kind of day. `t`: times in seconds after the start of the service day, in local time, sorted. They may pass 24:00 (`90000` is 01:00 the next morning), as in GTFS. `l`: index in `lines` of each departure; absent when all are on `line`. Up to 400 a day; the tool refuses more. |
+| `patterns` | yes | The departures of one kind of day. `t`: times in seconds after the start of the service day (noon minus 12 hours, see below), sorted. They may pass 24:00 (`90000` is 01:00 the next morning), as in GTFS. `l`: index in `lines` of each departure; absent when all are on `line`. Up to 400 a day; the tool refuses more. |
 
-The watch converts a time to UTC with the offset in force at that moment, so departures on
-clock-change days are right. It looks at yesterday's, today's and tomorrow's service days, so
+Times count from "noon minus 12 hours" of the service day, as GTFS defines them: that is
+midnight, except on the two days a year the clock changes, when it is an hour before or
+after. The watch works out that instant from `utcOffsets`, so departures on clock-change
+days are right, before and after the change. It looks at yesterday's, today's and tomorrow's service days, so
 night services after midnight and the first departures of the next morning are found.

@@ -34,6 +34,7 @@ struct TimetableInfo {
     int64_t lastDay;
     int32_t daysLeft;   // after today; negative once expired
     int32_t utcOffset;  // local time at now, seconds east of UTC
+    bool    started;    // today is the first day or later
 };
 
 /// Fill @p out with the next departures after @p now (Unix seconds, UTC), all
@@ -45,6 +46,16 @@ struct TimetableInfo {
 /// @p out is only written when the result is Ok.
 TimetableResult timetableBoard(const char* data, size_t len, int64_t now, Board& out,
                                TimetableInfo* info = nullptr, int64_t leadSec = 0);
+
+/// Text asking for a new timetable ("Update in 2d", "Update today") once
+/// @p daysLeft is kTimetableWarnDays or less. False, and @p out empty, before.
+bool renewalNotice(int32_t daysLeft, char* out, size_t outSize);
+
+/// Whether the notice takes the direction's place at glance tick @p ticks
+/// (10 a second): 2 s in every 6, starting with the notice. The direction
+/// stays on screen most of the time, since it is the only sign of which way
+/// the glance is showing.
+bool renewalTurn(uint32_t ticks);
 
 /// Days since 1970-01-01 for a date given as YYYYMMDD, or false if invalid.
 bool daysFromYmd(int32_t ymd, int64_t& days);

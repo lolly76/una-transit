@@ -1,5 +1,7 @@
 #include "LineBadge.hpp"
 
+#include <cstdio>
+
 #include <cstring>
 
 namespace Transit
@@ -124,6 +126,18 @@ uint8_t contrastingText(uint8_t background)
     return luma > 1700 ? kColorBlack : kColorWhite;
 }
 
+void fitBadgeCode(char* lineAscii, size_t size, bool small)
+{
+    const uint16_t room = small ? kSmallBadgeMaxWidth - 2 * kSmallBadgePadding
+                                : kBadgeMaxWidth - 2 * kBadgePadding;
+    if (textWidth(lineAscii, TextFont::SemiBold18) <= room) {
+        return;
+    }
+    char fitted[16];
+    fitText(lineAscii, TextFont::SemiBold18, room, fitted, sizeof(fitted) < size ? sizeof(fitted) : size);
+    std::snprintf(lineAscii, size, "%s", fitted);
+}
+
 uint16_t badgeWidth(const char* lineAscii)
 {
     uint16_t width = static_cast<uint16_t>(textWidth(lineAscii, TextFont::SemiBold18) + 2 * kBadgePadding);
@@ -226,10 +240,12 @@ AdviceLayout layoutAdvice(const char* mainText, const char* altLine, char* altTe
                           {TextFont::SemiBold18, true} };
     for (const Try& t : tries) {
         if (t.shortAlt) {
+            // "19 min" may lose its unit; any other text is shown whole or not at all.
             char* space = std::strchr(altText, ' ');
-            if (space != nullptr) {
-                *space = '\0';
+            if (space == nullptr || std::strcmp(space, " min") != 0) {
+                continue;
             }
+            *space = '\0';
         }
         const uint16_t mainW = textWidth(mainText, t.font);
         const uint16_t altW = textWidth(altText, TextFont::SemiBold18);
