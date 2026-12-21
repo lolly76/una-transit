@@ -10,6 +10,9 @@
 #include "SDK/Messages/CommandMessages.hpp"
 #include "SDK/Messages/MessageGuard.hpp"
 
+#include "SDK/AppConfig/AppConfig.hpp"
+
+#include "AppConfigFields.hpp"
 #include "AsciiFold.hpp"
 #include "ModeIcons.h"
 
@@ -60,6 +63,7 @@ Service::Service(SDK::Kernel& kernel)
     , mAltBadgeText()
     , mAltText()
     , mWidth(240)
+    , mSettings(Transit::defaultSettings())
     , mBoard{}
     , mHasBoard(false)
     , mTicks(0)
@@ -94,6 +98,7 @@ void Service::run()
             case SDK::MessageType::EVENT_GLANCE_START:
                 if (configGui()) {
                     createGuiControls();
+                    loadSettings();
                     reloadBoard();
                     refresh();
                 } else {
@@ -203,6 +208,28 @@ void Service::onGlanceTick()
     sendUpdate();
 }
 
+void Service::loadSettings()
+{
+    // Read when the glance opens, on the service thread (not in the
+    // constructor: the simulator's logger does not exist yet). A change made in
+    // the UNA app applies the next time the glance opens.
+    SDK::AppConfig config(mKernel, Transit::kSettingsFile, Transit::kConfigFields,
+                          Transit::kConfigFieldCount);
+    Transit::Settings s = Transit::defaultSettings();
+    s.hasWalk = config.has(Transit::kWalkMinutesId);
+    s.walkMinutes = config.getInt(Transit::kWalkMinutesId);
+    s.hasBuffer = config.has(Transit::kBufferMinutesId);
+    s.bufferMinutes = config.getInt(Transit::kBufferMinutesId);
+    s.staleMinutes = config.getInt(Transit::kStaleMinutesId);
+    config.getString(Transit::kLineColorId, s.lineColor, sizeof(s.lineColor));
+    s.showNext = config.getBool(Transit::kShowNextId);
+    mSettings = s;
+    LOG_INFO("Settings %s: walk %d, margin %d, old after %d min\n",
+             config.isLoaded() ? "loaded" : "default",
+             static_cast<int>(mSettings.walkMinutes), static_cast<int>(mSettings.bufferMinutes),
+             static_cast<int>(mSettings.staleMinutes));
+}
+
 void Service::reloadBoard()
 {
     auto file = mKernel.fs.file(Transit::kFileName);
@@ -227,6 +254,7 @@ void Service::reloadBoard()
         LOG_WARNING("Ignoring %s: error %d\n", Transit::kFileName, static_cast<int>(result));
         return;
     }
+    Transit::applySettings(mSettings, board);
     mBoard = board;
     mHasBoard = true;
 }
@@ -235,7 +263,7 @@ void Service::refresh()
 {
     const int64_t now = static_cast<int64_t>(std::time(nullptr));
     const Transit::Board* board = mHasBoard ? &mBoard : nullptr;
-    const Transit::Advice advice = Transit::advise(board, now);
+    const Transit::Advice advice = Transit::advise(board, now, Transit::staleAfterSec(mSettings));
 
     char place[GLANCE_TEXT_SIZE];
     char value[GLANCE_TEXT_SIZE];
@@ -266,6 +294,9 @@ void Service::refresh()
     // line or a variant.
     char altText[GLANCE_TEXT_SIZE];
     Transit::formatAlternative(advice, altText, sizeof(altText));
+    if (!mSettings.showNext) {
+        altText[0] = '\0';
+    }
     char altLine[Transit::kLineSize] = "";
     uint8_t altColor = Transit::kDefaultLineColor;
     if (board != nullptr && advice.alternativeIndex >= 0) {

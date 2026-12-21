@@ -31,7 +31,8 @@ tag="apps-v$version"
     || fail "HEAD is not tagged $tag"
 
 python3 "$UNA_SDK/Utilities/Scripts/app_packer/min_kernel_version.py" --check "$manifest"
-python3 "$UNA_SDK/Utilities/Scripts/app_packer/validate_app_config.py" --check "$manifest"
+python3 "$UNA_SDK/Utilities/Scripts/app_packer/validate_app_config.py" --check "$manifest" \
+    --check-bounds "$root/watch/Software/Libs/Source/AppConfigFields.cpp"
 
 # 2. Unit tests and simulator.
 cmake -S watch/Tests -B build/watch-tests -DCMAKE_BUILD_TYPE=Debug

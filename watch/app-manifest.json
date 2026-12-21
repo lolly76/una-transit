@@ -9,7 +9,7 @@
   "appVersion": "0.1.0",
   "minKernelVersion": "1.4.0",
   "requiredHardware": [],
-  "description": "Shows when to leave for your next bus or tram, using departures sent by the UNA Transit phone app.",
+  "description": "Shows when to leave for your next bus, tram or train, and the departure after it. Set your walking time and line colour in the UNA app.",
   "id": "29F6F60C87A97779",
   "supportsLaps": false,
   "supportsDistance": false,
@@ -19,5 +19,59 @@
   "supportsStep": false,
   "supportsSpeed": "none",
   "customMeasures": [],
-  "stravaExport": false
+  "stravaExport": false,
+  "configFile": "app_config.json",
+  "configFields": [
+    {
+      "id": "walkMinutes",
+      "type": "int",
+      "label": "Walk to the stop",
+      "description": "How long it takes you to walk to the stop. The watch tells you to leave this long before the departure.",
+      "default": 5,
+      "min": 0,
+      "max": 120,
+      "unit": "min",
+      "validationMessage": "Between 0 and 120 minutes."
+    },
+    {
+      "id": "bufferMinutes",
+      "type": "int",
+      "label": "Safety margin",
+      "description": "Extra time added to the walk, so you are at the stop a little early.",
+      "default": 1,
+      "min": 0,
+      "max": 30,
+      "unit": "min",
+      "validationMessage": "Between 0 and 30 minutes."
+    },
+    {
+      "id": "staleMinutes",
+      "type": "int",
+      "label": "Old data after",
+      "description": "Departure data older than this is marked old, and the watch stops telling you when to leave.",
+      "default": 2,
+      "min": 1,
+      "max": 60,
+      "unit": "min",
+      "validationMessage": "Between 1 and 60 minutes."
+    },
+    {
+      "id": "lineColor",
+      "type": "string",
+      "label": "Line colour",
+      "description": "Colour of the line badge as six hex digits, for example 3FA435 for green. Leave empty to use the network's colour.",
+      "default": "",
+      "minLength": 0,
+      "maxLength": 7,
+      "pattern": "(#?[0-9A-Fa-f]{6})?",
+      "validationMessage": "Six hex digits such as 3FA435, or empty."
+    },
+    {
+      "id": "showNext",
+      "type": "bool",
+      "label": "Show the next departure",
+      "description": "Also show when to leave for the departure after the advised one, in case you miss it.",
+      "default": true
+    }
+  ]
 }

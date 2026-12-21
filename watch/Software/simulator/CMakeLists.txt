@@ -36,6 +36,24 @@ if(BUILD_TESTING)
             ENVIRONMENT "SDL_VIDEODRIVER=dummy" TIMEOUT 15)
     endforeach()
 
+    # Rider settings from the UNA app: 2 min walk, red badge, no next departure.
+    set(fs_root "${CMAKE_CURRENT_BINARY_DIR}/fs-settings")
+    add_test(NAME UnaTransitSeed_settings
+        COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_SOURCE_DIR}/../../samples/app_config.json"
+                "${fs_root}/app_config.json")
+    add_test(NAME UnaTransitSeed_settings_departures
+        COMMAND ${Python3_EXECUTABLE} ${MAKE_DEPARTURES} --scenario variant --line-color 3FA435
+                --out "${fs_root}/departures.json")
+    set_tests_properties(UnaTransitSeed_settings UnaTransitSeed_settings_departures
+        PROPERTIES FIXTURES_SETUP fs_settings)
+    add_test(NAME UnaTransitGlance_settings
+        COMMAND UnaTransitSimulator --duration-ms 2500 --fs-root "${fs_root}"
+                --screenshot "${CMAKE_CURRENT_BINARY_DIR}/glance-settings.bmp")
+    set_tests_properties(UnaTransitGlance_settings PROPERTIES
+        FIXTURES_REQUIRED fs_settings
+        PASS_REGULAR_EXPRESSION "Settings loaded: walk 2, margin 0"
+        ENVIRONMENT "SDL_VIDEODRIVER=dummy" TIMEOUT 15)
+
     # No file at all.
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fs-empty")
     add_test(NAME UnaTransitGlance_nodata

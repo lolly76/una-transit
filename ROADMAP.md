@@ -20,8 +20,9 @@
 
 ## 2. Rider settings in the UNA app
 
-- Declare the settings in the app manifest so the UNA app shows them on Android and iOS: stop and direction to watch, walking time, buffer, the stale-data threshold, and a line colour that overrides the network's.
-- Read them on the watch with defaults for every field, as the SDK's configuration contract requires.
+- Declare the settings in the app manifest so the UNA app shows them on Android and iOS: walking time, safety margin, the stale-data threshold, a line colour that overrides the network's, and whether to show the next departure. *Done: see [docs/settings.md](docs/settings.md).*
+- Read them on the watch with defaults for every field, as the SDK's configuration contract requires. *Done, and checked in the simulator.*
+- Add the stop and direction to watch once the timetable exists (milestone 3): the rider picks them from the timetable's stops, so they cannot be declared before it.
 - Check the settings screen in the UNA app on both platforms, and that a change applies the next time the glance opens.
 
 ## 3. Scheduled departures for any line

@@ -8,6 +8,7 @@
 
 #include "Departures.hpp"
 #include "LineBadge.hpp"
+#include "Settings.hpp"
 
 // Glance service: reads the departures file and shows when to leave for the
 // next reachable departure. Top row: vehicle icon, line badge, direction. Bottom
@@ -24,6 +25,7 @@ private:
     bool configGui();
     void createGuiControls();
     void onGlanceTick();
+    void loadSettings();
     void reloadBoard();
     void refresh();
     void showTitle(const char* line, const char* place, uint8_t badgeColor, uint8_t badgeText);
@@ -58,7 +60,8 @@ private:
     SDK::Glance::ControlText  mAltText;
     int16_t                  mWidth;
 
-    Transit::Board mBoard;
+    Transit::Settings mSettings;
+    Transit::Board    mBoard;
     bool           mHasBoard;
     uint32_t       mTicks;
 

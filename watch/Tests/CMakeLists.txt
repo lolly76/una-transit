@@ -37,9 +37,11 @@ add_executable(una-transit-tests
     Departures_test.cpp
     AsciiFold_test.cpp
     LineBadge_test.cpp
+    Settings_test.cpp
     "${APP_LIBS}/Source/Departures.cpp"
     "${APP_LIBS}/Source/AsciiFold.cpp"
     "${APP_LIBS}/Source/LineBadge.cpp"
+    "${APP_LIBS}/Source/Settings.cpp"
 )
 target_include_directories(una-transit-tests PRIVATE "${APP_LIBS}/Header")
 
