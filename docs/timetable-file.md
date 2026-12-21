@@ -47,7 +47,11 @@ stop twice gives two departures.
 
 `--from` and `--to` take a stop id, a full stop name, or part of a name when it points at one
 name only; stops that share a name (the two sides of a road) are taken together. Every `--line`
-must exist in the feed.
+must exist in the feed; a line is named by its short name, else its long name, else its
+route id. The tool warns when a line code is longer than the 7 bytes the watch shows, or a stop
+or direction longer than 31 bytes, and refuses two lines that the watch could not tell apart.
+A value it cannot read (a time, a date, a colour) is reported with its table and line. A feed
+with no time zone needs `--timezone`.
 
 The period stops on the last day the feed has for the chosen lines (and at `feed_end_date`
 when the feed has a `feed_info.txt`), so the watch asks for a new timetable at the right time

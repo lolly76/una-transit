@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import unittest
+import zipfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import make_timetable as mt  # noqa: E402
@@ -399,6 +400,134 @@ class BuildTest(unittest.TestCase):
             mt.main([self.dir, "--line", "T1", "--from", "Gare", "--to", "Plage", "--start", "21/12/2026"])
         self.assertEqual(raised.exception.code, 2)
         self.assertIn("--start must be a date like", err.getvalue())
+
+
+    # ---- Reading the feed --------------------------------------------------------------------
+
+    def test_a_path_that_is_not_a_feed_says_so(self):
+        for args in (["--line", "T1", "--from", "Gare", "--to", "Plage"], ["--find-stop", "gare"]):
+            with self.assertRaises(SystemExit) as raised:
+                mt.main([os.path.join(self.dir, "nope.zip"), *args])
+            self.assertIn("No GTFS feed at", str(raised.exception))
+        make(self.dir, every=30)
+        os.remove(os.path.join(self.dir, "trips.txt"))
+        with self.assertRaises(SystemExit) as raised:
+            mt.Feed(self.dir)
+        self.assertIn("trips.txt missing", str(raised.exception))
+        self.assertIn("stops.txt", str(raised.exception))  # what the folder does hold
+        not_zip = os.path.join(self.dir, "stops.txt")
+        with self.assertRaises(SystemExit) as raised:
+            mt.Feed(not_zip)
+        self.assertIn("is not a zip file", str(raised.exception))
+
+    def test_a_zip_with_its_tables_in_one_folder_is_read(self):
+        make(self.dir, every=30)
+        for prefix in ("", "gtfs/"):
+            path = os.path.join(self.dir, f"feed{len(prefix)}.zip")
+            with zipfile.ZipFile(path, "w") as z:
+                for name in os.listdir(self.dir):
+                    if name.endswith(".txt"):
+                        z.write(os.path.join(self.dir, name), prefix + name)
+            table = mt.build(mt.Feed(path), ["T1"], "Gare", "Plage", MONDAY, 1)
+            self.assertEqual(len(table["patterns"][0]["t"]), 32, prefix)
+
+    def test_malformed_values_are_one_line_errors(self):
+        def error(**kw):
+            good = dict(trips=[["R1", "WK", "a"]], calendar=EVERY_DAY,
+                        stop_times=[["a", "08:00:00", "08:00:00", "1", "1"], ["a", "08:10:00", "08:10:00", "3", "2"]])
+            good.update(kw)
+            with self.assertRaises(SystemExit) as raised, contextlib.redirect_stderr(io.StringIO()):
+                mt.build(feed_with(self.dir, **good), ["C3"], "Justice", "Mouchez", MONDAY, 1)
+            return str(raised.exception)
+
+        self.assertEqual(error(stop_times=[["a", "08:00", "08:00", "1", "1"], ["a", "08:10:00", "08:10:00", "3", "2"]]),
+                         "stop_times.txt line 2 (trip a): departure_time '08:00' is not a time like 08:05:00.")
+        self.assertIn("stop_times.txt line 3 (trip a): stop_sequence 'x' is not a whole number",
+                      error(stop_times=[["a", "08:00:00", "08:00:00", "1", "1"], ["a", "08:10:00", "08:10:00", "3", "x"]]))
+        self.assertIn("calendar.txt line 2: end_date '2027-12-31' is not a date like 20261221",
+                      error(calendar=[["WK", "1", "1", "1", "1", "1", "1", "1", "20260101", "2027-12-31"]]))
+        self.assertIn("calendar_dates.txt line 2: date 'soon'",
+                      error(calendar_dates=[["WK", "soon", "1"]]))
+        # A required column that is not there.
+        write(self.dir, "stop_times.txt", ["trip_id", "departure_time", "stop_id"], [["a", "08:00:00", "1"]])
+        with self.assertRaises(SystemExit) as raised:
+            mt.build(mt.Feed(self.dir), ["C3"], "Justice", "Mouchez", MONDAY, 1)
+        self.assertEqual(str(raised.exception), "stop_times.txt: the column stop_sequence is missing.")
+
+    def test_a_feed_without_a_time_zone_needs_the_option(self):
+        feed = self.one_trip([("08:00:00", "1", "", ""), ("08:10:00", "3", "", "")])
+        write(self.dir, "agency.txt", ["agency_id", "agency_name"], [["A", "Test"]])
+        with self.assertRaises(SystemExit) as raised:
+            mt.build(feed, ["C3"], "Justice", "Mouchez", MONDAY, 1)
+        self.assertIn("--timezone", str(raised.exception))
+        table = mt.build(feed, ["C3"], "Justice", "Mouchez", MONDAY, 1, timezone="Europe/Paris")
+        self.assertEqual(table["utcOffsets"][0][1], 3600)
+
+    # ---- Lines, stations, icons, colours -----------------------------------------------------
+
+    def named_routes(self, routes, header=("route_id", "route_short_name", "route_long_name", "route_type",
+                                           "route_color", "route_text_color")):
+        feed = self.one_trip([("08:00:00", "1", "", ""), ("08:10:00", "3", "", "")])
+        write(self.dir, "routes.txt", list(header), routes)
+        return feed
+
+    def test_a_line_is_found_by_its_long_name_or_its_id(self):
+        feed = self.named_routes([["R1", "", "Tram T1", "0", "", ""], ["R2", "", "Tram T2", "0", "", ""]])
+        for name in ("Tram T1", "R1"):
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(mt.build(feed, [name], "Justice", "Mouchez", MONDAY, 1)["line"], name)
+        with self.assertRaises(SystemExit) as raised:
+            mt.build(feed, ["T1"], "Justice", "Mouchez", MONDAY, 1)
+        self.assertIn("Lines in this feed: Tram T1, Tram T2", str(raised.exception))
+
+    def test_a_station_given_by_its_id_stands_for_its_platforms(self):
+        stops = [["SG", "Gare", "1", ""], ["1", "Gare quai A", "", "SG"], ["3", "Plage", "", ""]]
+        feed = feed_with(self.dir, trips=[["R1", "WK", "a"]], calendar=EVERY_DAY, stops=stops,
+                         stop_times=[["a", "08:00:00", "08:00:00", "1", "1"], ["a", "08:10:00", "08:10:00", "3", "2"]])
+        for query in ("SG", "Gare"):
+            self.assertEqual(self.times_of(feed, query, "Plage"), ["08:00"], query)
+
+    def test_extended_route_types_get_their_icon(self):
+        for code, mode in ((0, "tram"), (3, "bus"), (12, "train"), (100, "train"), (109, "train"), (401, "metro"),
+                           (700, "bus"), (715, "bus"), (800, "bus"), (900, "tram"), (1000, "ferry"),
+                           (1200, "ferry"), (1400, "tram"), (1700, "bus"), ("", "bus"), ("x", "bus")):
+            self.assertEqual(mt.mode_of(code), mode, code)
+        feed = self.named_routes([["R1", "C3", "", "900", "", ""]])
+        self.assertEqual(mt.build(feed, ["C3"], "Justice", "Mouchez", MONDAY, 1)["mode"], "tram")
+
+    def test_colours_must_be_six_hex_digits(self):
+        feed = self.named_routes([["R1", "C3", "", "3", "green", "FFF"], ["R2", "C3b", "", "3", "#0072bc", ""]])
+        write(self.dir, "trips.txt", ["route_id", "service_id", "trip_id"],
+              [["R1", "WK", "a"], ["R2", "WK", "z"]])
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            table = mt.build(feed, ["C3", "C3b"], "Justice", "Mouchez", MONDAY, 1)
+        self.assertNotIn("lineColor", table)
+        self.assertNotIn("lineTextColor", table)
+        self.assertEqual(table["lineColors"], ["", "0072BC"])
+        self.assertIn("route_color 'green'", err.getvalue())
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(mt.build(feed, ["C3"], "Justice", "Mouchez", MONDAY, 1, line_color="#3fa435")["lineColor"],
+                             "3FA435")
+        with self.assertRaises(SystemExit) as raised:
+            mt.build(feed, ["C3"], "Justice", "Mouchez", MONDAY, 1, line_color="red")
+        self.assertIn("--line-color must be six hex digits", str(raised.exception))
+
+    def test_names_longer_than_the_watch_shows_are_flagged(self):
+        feed = self.named_routes([["R1", "Express 12", "", "3", "", ""], ["R2", "Express 14", "", "3", "", ""]])
+        long_name = "Centre Hospitalier Universitaire Nord - Entrée principale"
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            mt.build(feed, ["Express 12"], "Justice", "Mouchez", MONDAY, 1, direction=long_name)
+        self.assertIn("'Express 12' appears as 'Express'", err.getvalue())
+        self.assertIn("--direction", err.getvalue())
+        with self.assertRaises(SystemExit) as raised:
+            mt.build(feed, ["Express 12", "Express 14"], "Justice", "Mouchez", MONDAY, 1)
+        self.assertIn("cannot tell 'Express 14'", str(raised.exception))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            mt.build(self.basic_feed(), ["C3", "C3b"], "justice", "mouchez", MONDAY, 1)
+        self.assertEqual(err.getvalue(), "")  # nothing to say about ordinary names
 
 
 if __name__ == "__main__":

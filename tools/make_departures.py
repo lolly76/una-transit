@@ -73,6 +73,11 @@ def main(argv=None):
     parser.add_argument("--walk", type=int, default=300, help="walking time in seconds")
     parser.add_argument("--buffer", type=int, default=60, help="personal margin in seconds")
     args = parser.parse_args(argv)
+    for option in ("line_color", "line_text_color"):
+        value = (getattr(args, option) or "").lstrip("#").upper()
+        if value and not (len(value) == 6 and all(c in "0123456789ABCDEF" for c in value)):
+            parser.error(f"--{option.replace('_', '-')} must be six hex digits like 3FA435")
+        setattr(args, option, value or None)
 
     now = args.now if args.now is not None else int(time.time())
     board = build(args.scenario, now, args.line, args.stop, args.direction, args.walk, args.buffer,
