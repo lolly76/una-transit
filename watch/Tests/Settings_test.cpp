@@ -13,7 +13,7 @@ namespace
 Board makeBoard()
 {
     Board b{};
-    std::strcpy(b.line, "C3");
+    std::strcpy(b.line, "12");
     b.walkSec = 300;
     b.bufferSec = 60;
     b.hasLineColor = true;
@@ -21,11 +21,11 @@ Board makeBoard()
     b.count = 3;
     b.departures[0].at = 100;
     b.departures[1].at = 200;
-    std::strcpy(b.departures[1].line, "C3b");
+    std::strcpy(b.departures[1].line, "12b");
     b.departures[1].hasLineColor = true;
     b.departures[1].lineColor = 0x0B;
     b.departures[2].at = 300;
-    std::strcpy(b.departures[2].line, "C3");
+    std::strcpy(b.departures[2].line, "12");
     b.departures[2].hasLineColor = true;
     b.departures[2].lineColor = 0x0B;
     return b;
@@ -69,7 +69,7 @@ TEST(Settings, RiderColourRecoloursTheLineButNotItsVariants)
     EXPECT_TRUE(b.hasLineColor);
     EXPECT_EQ(b.lineColor, 0x30);
     EXPECT_EQ(lineColorOf(b, 0, kDefaultLineColor), 0x30);
-    EXPECT_EQ(lineColorOf(b, 1, kDefaultLineColor), 0x0B);  // C3b keeps its own
+    EXPECT_EQ(lineColorOf(b, 1, kDefaultLineColor), 0x0B);  // 12b keeps its own
     EXPECT_EQ(lineColorOf(b, 2, kDefaultLineColor), 0x30);  // same line as the board
 }
 
@@ -175,7 +175,7 @@ TEST(Settings, ABrokenTimetableIsNeverReplacedByTheOtherDirection)
 TEST(Settings, TheRidersColourDropsTheNetworksTextColour)
 {
     Board b{};
-    std::strcpy(b.line, "C3");
+    std::strcpy(b.line, "12");
     b.hasLineColor = true;
     b.lineColor = 0x00;
     b.hasLineTextColor = true;

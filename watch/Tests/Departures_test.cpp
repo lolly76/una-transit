@@ -22,8 +22,8 @@ Board makeBoard(int64_t generatedAt, int32_t walkSec, int32_t bufferSec,
 {
     Board board{};
     board.generatedAt = generatedAt;
-    std::strcpy(board.line, "C3");
-    std::strcpy(board.direction, "Amiral Mouchez");
+    std::strcpy(board.line, "12");
+    std::strcpy(board.direction, "Riverside Park");
     board.walkSec = walkSec;
     board.bufferSec = bufferSec;
     for (int64_t t : times) {
@@ -39,17 +39,17 @@ Board makeBoard(int64_t generatedAt, int32_t walkSec, int32_t bufferSec,
 TEST(ParseBoard, ReadsSampleFile)
 {
     const std::string json = R"({
-        "schema": 1, "generatedAt": 1766300000, "line": "C3",
-        "stop": "Palais de Justice", "direction": "Amiral Mouchez",
+        "schema": 1, "generatedAt": 1766300000, "line": "12",
+        "stop": "Town Hall", "direction": "Riverside Park",
         "walkSec": 300, "bufferSec": 60,
         "departures": [ {"at": 1766300900, "live": false}, {"at": 1766300420, "live": true} ]
     })";
     Board board{};
     ASSERT_EQ(parse(json, board), ParseResult::Ok);
     EXPECT_EQ(board.generatedAt, 1766300000);
-    EXPECT_STREQ(board.line, "C3");
-    EXPECT_STREQ(board.stop, "Palais de Justice");
-    EXPECT_STREQ(board.direction, "Amiral Mouchez");
+    EXPECT_STREQ(board.line, "12");
+    EXPECT_STREQ(board.stop, "Town Hall");
+    EXPECT_STREQ(board.direction, "Riverside Park");
     EXPECT_EQ(board.walkSec, 300);
     EXPECT_EQ(board.bufferSec, 60);
     ASSERT_EQ(board.count, 2u);
@@ -79,7 +79,7 @@ TEST(ParseBoard, OptionalFieldsDefault)
 TEST(ParseBoard, EmptyDeparturesMeansNoService)
 {
     Board board{};
-    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","departures":[]})", board),
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"12","departures":[]})", board),
               ParseResult::Ok);
     EXPECT_EQ(board.count, 0u);
 }
@@ -87,7 +87,7 @@ TEST(ParseBoard, EmptyDeparturesMeansNoService)
 TEST(ParseBoard, KeepsAtMostFourDepartures)
 {
     Board board{};
-    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":0,"line":"C3","departures":
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":0,"line":"12","departures":
         [{"at":1},{"at":2},{"at":3},{"at":4},{"at":5},{"at":6}]})", board), ParseResult::Ok);
     EXPECT_EQ(board.count, kMaxDepartures);
     EXPECT_EQ(board.departures[3].at, 4);
@@ -96,12 +96,12 @@ TEST(ParseBoard, KeepsAtMostFourDepartures)
 TEST(ParseBoard, KeepsTheFourEarliestWhateverTheirOrder)
 {
     Board board{};
-    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":1000,"line":"C3","departures":
-        [{"at":5000},{"at":6000},{"at":7000},{"at":8000},{"at":2000,"line":"C3b"}]})", board),
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":1000,"line":"12","departures":
+        [{"at":5000},{"at":6000},{"at":7000},{"at":8000},{"at":2000,"line":"12b"}]})", board),
               ParseResult::Ok);
     ASSERT_EQ(board.count, kMaxDepartures);
     EXPECT_EQ(board.departures[0].at, 2000);
-    EXPECT_STREQ(board.departures[0].line, "C3b");
+    EXPECT_STREQ(board.departures[0].line, "12b");
     EXPECT_EQ(board.departures[3].at, 7000);
 }
 
@@ -109,7 +109,7 @@ TEST(ParseBoard, DeparturesAlreadyGoneDoNotTakeAPlace)
 {
     // Four entries that had left when the data was obtained, then two to come.
     Board board{};
-    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":1000,"line":"C3","walkSec":60,"departures":
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":1000,"line":"12","walkSec":60,"departures":
         [{"at":900},{"at":950},{"at":980},{"at":990},{"at":2000},{"at":2600}]})", board),
               ParseResult::Ok);
     ASSERT_EQ(board.count, 2u);
@@ -125,23 +125,23 @@ TEST(ParseBoard, RejectsBadInput)
     Board board{};
     board.walkSec = 42;
     EXPECT_EQ(parse("", board), ParseResult::InvalidJson);
-    EXPECT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","depar)", board),
+    EXPECT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"12","depar)", board),
               ParseResult::InvalidJson);
-    EXPECT_EQ(parse(R"({"schema":2,"generatedAt":5,"line":"C3","departures":[]})", board),
+    EXPECT_EQ(parse(R"({"schema":2,"generatedAt":5,"line":"12","departures":[]})", board),
               ParseResult::UnsupportedSchema);
-    EXPECT_EQ(parse(R"({"generatedAt":5,"line":"C3","departures":[]})", board),
+    EXPECT_EQ(parse(R"({"generatedAt":5,"line":"12","departures":[]})", board),
               ParseResult::MissingField);
-    EXPECT_EQ(parse(R"({"schema":1,"line":"C3","departures":[]})", board),
+    EXPECT_EQ(parse(R"({"schema":1,"line":"12","departures":[]})", board),
               ParseResult::MissingField);
     EXPECT_EQ(parse(R"({"schema":1,"generatedAt":5,"departures":[]})", board),
               ParseResult::MissingField);
-    EXPECT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3"})", board),
+    EXPECT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"12"})", board),
               ParseResult::MissingField);
-    EXPECT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","departures":[{"live":true}]})",
+    EXPECT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"12","departures":[{"live":true}]})",
                     board), ParseResult::MissingField);
-    EXPECT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","walkSec":-1,"departures":[]})",
+    EXPECT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"12","walkSec":-1,"departures":[]})",
                     board), ParseResult::InvalidValue);
-    EXPECT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","bufferSec":99999,"departures":[]})",
+    EXPECT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"12","bufferSec":99999,"departures":[]})",
                     board), ParseResult::InvalidValue);
     // Untouched on failure.
     EXPECT_EQ(board.walkSec, 42);
@@ -152,7 +152,7 @@ TEST(ParseBoard, CutsLongNamesOnCharacterBoundary)
     // 30 ASCII bytes then "é" (2 bytes): 32 bytes do not fit in 31.
     const std::string name = std::string(30, 'a') + "\xC3\xA9";
     Board board{};
-    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","stop":")" + name +
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"12","stop":")" + name +
                     R"(","departures":[]})", board), ParseResult::Ok);
     EXPECT_EQ(std::string(board.stop), std::string(30, 'a'));
 }
@@ -265,7 +265,7 @@ TEST(FormatGlance, Texts)
     const Board b = makeBoard(kNow, 300, 60, {kNow + 600});
 
     formatGlance(&b, advise(&b, kNow), title, sizeof(title), value, sizeof(value));
-    EXPECT_STREQ(title, "Amiral Mouchez");
+    EXPECT_STREQ(title, "Riverside Park");
     EXPECT_STREQ(value, "Leave in 4 min");
 
     formatGlance(&b, advise(&b, kNow + 200, 3600), title, sizeof(title), value, sizeof(value));
@@ -289,9 +289,9 @@ TEST(FormatGlance, TitleFallsBackToStopAndFitsBuffer)
     char value[32];
     Board b = makeBoard(kNow, 0, 0, {});
     b.direction[0] = '\0';
-    std::strcpy(b.stop, "Palais de Justice");
+    std::strcpy(b.stop, "Town Hall");
     formatGlance(&b, advise(&b, kNow), title, sizeof(title), value, sizeof(value));
-    EXPECT_STREQ(title, "Palais de Justice");
+    EXPECT_STREQ(title, "Town Hall");
     EXPECT_STREQ(value, "No departures");
 
     std::strcpy(b.direction, "0123456789012345678901234567890");  // 31 bytes
@@ -302,7 +302,7 @@ TEST(FormatGlance, TitleFallsBackToStopAndFitsBuffer)
 TEST(ParseBoard, ReadsLineColors)
 {
     Board board{};
-    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","lineColor":"3FA435",)"
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"12","lineColor":"3FA435",)"
                     R"("lineTextColor":"#FFFFFF","departures":[]})", board),
               ParseResult::Ok);
     ASSERT_TRUE(board.hasLineColor);
@@ -314,7 +314,7 @@ TEST(ParseBoard, ReadsLineColors)
 TEST(ParseBoard, IgnoresMalformedLineColor)
 {
     Board board{};
-    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","lineColor":"green",)"
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"12","lineColor":"green",)"
                     R"("lineTextColor":"","departures":[]})", board),
               ParseResult::Ok);
     EXPECT_FALSE(board.hasLineColor);
@@ -339,17 +339,17 @@ TEST(ParseBoard, ReadsMode)
 TEST(ParseBoard, ReadsDepartureVariants)
 {
     Board board{};
-    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","lineColor":"3FA435","departures":[)"
-                    R"({"at":30,"line":"C3b"},{"at":20},{"at":40,"line":"4","lineColor":"E2001A"}]})",
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"12","lineColor":"3FA435","departures":[)"
+                    R"({"at":30,"line":"12b"},{"at":20},{"at":40,"line":"4","lineColor":"E2001A"}]})",
                     board),
               ParseResult::Ok);
     ASSERT_EQ(board.count, 3u);
     EXPECT_STREQ(board.departures[0].line, "");
-    EXPECT_STREQ(board.departures[1].line, "C3b");
+    EXPECT_STREQ(board.departures[1].line, "12b");
     EXPECT_STREQ(board.departures[2].line, "4");
-    EXPECT_STREQ(lineOf(board, 0), "C3");
-    EXPECT_STREQ(lineOf(board, 1), "C3b");
-    EXPECT_STREQ(lineOf(board, -1), "C3");
+    EXPECT_STREQ(lineOf(board, 0), "12");
+    EXPECT_STREQ(lineOf(board, 1), "12b");
+    EXPECT_STREQ(lineOf(board, -1), "12");
     EXPECT_EQ(lineColorOf(board, 0, 0x0A), 0x1D);  // the board's line and colour
     EXPECT_EQ(lineColorOf(board, 1, 0x0A), 0x0A);  // a variant without a colour
     EXPECT_EQ(lineColorOf(board, 2, 0x0A), 0x30);
@@ -410,23 +410,23 @@ TEST(ParseBoard, RejectsAMalformedWalkOrMarginInsteadOfDroppingIt)
     Board board{};
     board.walkSec = 42;
     for (const char* bad : {R"("wrong")", R"("")", "300.5", "true", "null", "[300]", "-5", "1e3"}) {
-        const std::string walk = std::string(R"({"schema":1,"generatedAt":5,"line":"C3","walkSec":)") + bad +
+        const std::string walk = std::string(R"({"schema":1,"generatedAt":5,"line":"12","walkSec":)") + bad +
                                  R"(,"departures":[]})";
         EXPECT_EQ(parse(walk, board), ParseResult::InvalidValue) << bad;
-        const std::string margin = std::string(R"({"schema":1,"generatedAt":5,"line":"C3","bufferSec":)") +
+        const std::string margin = std::string(R"({"schema":1,"generatedAt":5,"line":"12","bufferSec":)") +
                                    bad + R"(,"departures":[]})";
         EXPECT_EQ(parse(margin, board), ParseResult::InvalidValue) << bad;
     }
     EXPECT_EQ(board.walkSec, 42);  // the last good board is kept
 
-    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","walkSec":0,"bufferSec":3600,"departures":[]})",
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"12","walkSec":0,"bufferSec":3600,"departures":[]})",
                     board), ParseResult::Ok);
     EXPECT_EQ(board.walkSec, 0);
     EXPECT_EQ(board.bufferSec, 3600);
-    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","departures":[]})", board), ParseResult::Ok);
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"12","departures":[]})", board), ParseResult::Ok);
     EXPECT_EQ(board.walkSec, 0);  // omitted: the documented default
     // A number written as a string still gives the value that was meant.
-    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","walkSec":"300","departures":[]})", board),
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"12","walkSec":"300","departures":[]})", board),
               ParseResult::Ok);
     EXPECT_EQ(board.walkSec, 300);
 }
@@ -434,10 +434,10 @@ TEST(ParseBoard, RejectsAMalformedWalkOrMarginInsteadOfDroppingIt)
 TEST(Departures, JsonEscapesAreDecodedBeforeCutting)
 {
     Board b{};
-    const std::string json = R"({"schema":1,"generatedAt":5,"line":"C\u0033","stop":"Gare \"Centre\" A\/B",)"
+    const std::string json = R"({"schema":1,"generatedAt":5,"line":"1\u0032","stop":"Gare \"Centre\" A\/B",)"
                              R"("direction":"H\u00f4tel \"Dieu\"","departures":[{"at":100,"line":"T\u00e9"}]})";
     ASSERT_EQ(parseBoard(json.data(), json.size(), b), ParseResult::Ok);
-    EXPECT_STREQ(b.line, "C3");
+    EXPECT_STREQ(b.line, "12");
     EXPECT_STREQ(b.stop, "Gare \"Centre\" A/B");
     EXPECT_STREQ(b.direction, "H\xC3\xB4tel \"Dieu\"");
     EXPECT_STREQ(b.departures[0].line, "T\xC3\xA9");
@@ -458,7 +458,7 @@ constexpr int64_t kLateEvening = 1797800460;
 Board nightBoard(int64_t first, bool localTime)
 {
     Board b{};
-    std::strcpy(b.line, "C3");
+    std::strcpy(b.line, "12");
     b.walkSec = 300;
     b.bufferSec = 60;
     b.generatedAt = kLateEvening;

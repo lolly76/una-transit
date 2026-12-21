@@ -15,18 +15,18 @@ Windows, if it reports an unknown time zone, run `pip install tzdata` once.
 2. Find the operator's spelling of your stops. Any part of the name works, without accents:
 
    ```bash
-   python3 tools/make_timetable.py GTFS.zip --find-stop justice
+   python3 tools/make_timetable.py GTFS.zip --find-stop hall
    ```
 
 3. Write the timetable. `--from` is where you board, `--to` any later stop of your trip, which
    sets the direction:
 
    ```bash
-   python3 tools/make_timetable.py GTFS.zip --line C3 --from "P. de Justice" --to "Amiral Mouchez" --out timetable.json
+   python3 tools/make_timetable.py GTFS.zip --line 12 --from "Town Hall" --to "Riverside Park" --out timetable.json
    ```
 
    Repeat `--line` to include a variant or another line serving the same stops, main line
-   first (`--line C3 --line C3b`). `--days` sets how many days it covers (60 by default, up
+   first (`--line 12 --line 12b`). `--days` sets how many days it covers (60 by default, up
    to the end of the feed). `--line-color 3FA435` sets the badge colour when the feed has none;
    the rider's colour in the UNA app still wins. `--direction Home` replaces the direction
    shown, which is the `--to` stop by default.
@@ -117,12 +117,12 @@ the timetable; without them, the defaults are 5 and 1 minutes.
 {
   "schema": 1,
   "generatedAt": 1797843106,
-  "line": "C3",
+  "line": "12",
   "mode": "bus",
   "lineColor": "3FA435",
-  "stop": "P. de Justice",
-  "direction": "Amiral Mouchez",
-  "lines": ["C3", "C3b"],
+  "stop": "Town Hall",
+  "direction": "Riverside Park",
+  "lines": ["12", "12b"],
   "lineColors": ["3FA435", ""],
   "firstDay": 20261221,
   "days": "aaaabcbaaaab.",

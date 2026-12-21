@@ -13,10 +13,10 @@ constexpr int64_t kMidnightUtc = 1797811200;   // 2026-12-21 00:00 UTC, a Monday
 constexpr int64_t kEightParis  = 1797836400;   // 2026-12-21 08:00 in Paris (UTC+1)
 
 // Monday and Wednesday run pattern a, Tuesday b, Thursday nothing.
-// Pattern a: 08:00, 08:10 and 01:00 after midnight (25:00), the last on C3b.
+// Pattern a: 08:00, 08:10 and 01:00 after midnight (25:00), the last on 12b.
 const std::string kTable = R"({
-  "schema": 1, "generatedAt": 1, "line": "C3", "mode": "bus", "lineColor": "3FA435",
-  "stop": "P. de Justice", "direction": "Amiral Mouchez", "lines": ["C3", "C3b"],
+  "schema": 1, "generatedAt": 1, "line": "12", "mode": "bus", "lineColor": "3FA435",
+  "stop": "Town Hall", "direction": "Riverside Park", "lines": ["12", "12b"],
   "lineColors": ["3FA435", "E2001A"],
   "firstDay": 20261221, "days": "aba.",
   "utcOffsets": [[1797721200, 3600]],
@@ -49,8 +49,8 @@ TEST(Timetable, NextDeparturesInLocalTime)
     Board b{};
     TimetableInfo info{};
     ASSERT_EQ(load(kTable, kMidnightUtc + 3600, b, &info), TimetableResult::Ok);  // 02:00 in Paris
-    EXPECT_STREQ(b.line, "C3");
-    EXPECT_STREQ(b.direction, "Amiral Mouchez");
+    EXPECT_STREQ(b.line, "12");
+    EXPECT_STREQ(b.direction, "Riverside Park");
     EXPECT_TRUE(b.hasLineColor);
     EXPECT_FALSE(b.expired);
     EXPECT_EQ(info.daysLeft, 3);
@@ -61,7 +61,7 @@ TEST(Timetable, NextDeparturesInLocalTime)
     EXPECT_EQ(b.departures[1].at, kEightParis + 600);
     // Monday's 25:00 is Tuesday 01:00, on the variant.
     EXPECT_EQ(b.departures[2].at, kEightParis + 17 * 3600);
-    EXPECT_STREQ(b.departures[2].line, "C3b");
+    EXPECT_STREQ(b.departures[2].line, "12b");
     EXPECT_TRUE(b.departures[2].hasLineColor);
     EXPECT_EQ(b.departures[2].lineColor, 0x30);
     // Then Tuesday's pattern b at 10:00.
@@ -216,7 +216,7 @@ TEST(Timetable, CountsFromNoonMinusTwelveHoursOnClockChangeDays)
 TEST(Timetable, TheNightBeforeTheFirstCoveredDayIsServed)
 {
     // The tool puts the eve in front, with only its departures after midnight.
-    const std::string table = R"({"schema":1,"line":"C3","firstDay":20261220,"days":"ab",)"
+    const std::string table = R"({"schema":1,"line":"12","firstDay":20261220,"days":"ab",)"
                               R"("utcOffsets":[[0,3600]],"patterns":[{"t":[88200]},{"t":[28800]}]})";
     Board b{};
     ASSERT_EQ(load(table, kMidnightUtc - 3600 + 600, b), TimetableResult::Ok);  // 00:10 on the 21st in Paris
@@ -231,32 +231,32 @@ TEST(Timetable, RejectsBadFiles)
     b.count = 3;
     EXPECT_EQ(load("not json", 0, b), TimetableResult::InvalidJson);
     EXPECT_EQ(load(R"({"schema":2})", 0, b), TimetableResult::UnsupportedSchema);
-    EXPECT_EQ(load(R"({"schema":1,"line":"C3"})", 0, b), TimetableResult::MissingField);
-    EXPECT_EQ(load(R"({"schema":1,"line":"C3","firstDay":20261399,"days":"a",)"
+    EXPECT_EQ(load(R"({"schema":1,"line":"12"})", 0, b), TimetableResult::MissingField);
+    EXPECT_EQ(load(R"({"schema":1,"line":"12","firstDay":20261399,"days":"a",)"
                    R"("utcOffsets":[[0,0]],"patterns":[]})", 0, b),
               TimetableResult::InvalidValue);
     // A day letter with no pattern behind it.
-    EXPECT_EQ(load(R"({"schema":1,"line":"C3","firstDay":20261221,"days":"c",)"
+    EXPECT_EQ(load(R"({"schema":1,"line":"12","firstDay":20261221,"days":"c",)"
                    R"("utcOffsets":[[0,3600]],"patterns":[{"t":[1]}]})", kMidnightUtc, b),
               TimetableResult::InvalidValue);
     // Pattern arrays must hold plain non-negative integers.
     for (const char* t : {R"([99999999999999999999999999])", R"([28800.5,30000])", R"([3e4])", R"("28800,30000")",
                           R"([[28800],[30000]])", R"(["08:00","09:00"])", R"([-5])", R"({"a":1})"}) {
-        const std::string table = std::string(R"({"schema":1,"line":"C3","firstDay":20261221,"days":"a",)") +
+        const std::string table = std::string(R"({"schema":1,"line":"12","firstDay":20261221,"days":"a",)") +
                                   R"("utcOffsets":[[0,3600]],"patterns":[{"t":)" + t + "}]}";
         EXPECT_EQ(load(table, kMidnightUtc, b), TimetableResult::InvalidValue) << t;
     }
-    EXPECT_EQ(load(R"({"schema":1,"line":"C3","lines":["C3","X"],"firstDay":20261221,"days":"a",)"
+    EXPECT_EQ(load(R"({"schema":1,"line":"12","lines":["12","X"],"firstDay":20261221,"days":"a",)"
                    R"("utcOffsets":[[0,3600]],"patterns":[{"t":[28800],"l":["1"]}]})", kMidnightUtc, b),
               TimetableResult::InvalidValue);
     // Day letters, and clock changes in order.
-    EXPECT_EQ(load(R"({"schema":1,"line":"C3","firstDay":20261221,"days":12,)"
+    EXPECT_EQ(load(R"({"schema":1,"line":"12","firstDay":20261221,"days":12,)"
                    R"("utcOffsets":[[0,3600]],"patterns":[{"t":[1]}]})", kMidnightUtc, b),
               TimetableResult::InvalidValue);
-    EXPECT_EQ(load(R"({"schema":1,"line":"C3","firstDay":20261221,"days":"a?",)"
+    EXPECT_EQ(load(R"({"schema":1,"line":"12","firstDay":20261221,"days":"a?",)"
                    R"("utcOffsets":[[0,3600]],"patterns":[{"t":[1]}]})", kMidnightUtc, b),
               TimetableResult::InvalidValue);
-    EXPECT_EQ(load(R"({"schema":1,"line":"C3","firstDay":20261221,"days":"a",)"
+    EXPECT_EQ(load(R"({"schema":1,"line":"12","firstDay":20261221,"days":"a",)"
                    R"("utcOffsets":[[1900000000,7200],[0,3600]],"patterns":[{"t":[1]}]})", kMidnightUtc, b),
               TimetableResult::InvalidValue);
     EXPECT_EQ(b.count, 3u);  // untouched
@@ -292,7 +292,7 @@ TEST(Timetable, RenewalNoticeAlternatesWithTheDirection)
 TEST(Timetable, LooksAheadToTheNextDayWithADeparture)
 {
     // Monday to Saturday, nothing on Sunday, then Monday again.
-    const std::string week = R"({"schema":1,"line":"C3","firstDay":20261221,"days":"aaaaaa.a",)"
+    const std::string week = R"({"schema":1,"line":"12","firstDay":20261221,"days":"aaaaaa.a",)"
                              R"("utcOffsets":[[0,3600]],"patterns":[{"t":[28800]}]})";
     const int64_t saturdayNight = kMidnightUtc + 5 * 86400 + 22 * 3600;  // 23:00 in Paris
     Board b{};
@@ -309,21 +309,21 @@ TEST(Timetable, LooksAheadToTheNextDayWithADeparture)
 
     // The last bus can no longer be reached (six minutes are needed, four are
     // left): Monday's is looked for all the same.
-    const std::string late = R"({"schema":1,"line":"C3","firstDay":20261221,"days":"aaaaaa.a",)"
+    const std::string late = R"({"schema":1,"line":"12","firstDay":20261221,"days":"aaaaaa.a",)"
                              R"("utcOffsets":[[0,3600]],"patterns":[{"t":[28800,85800]}]})";
     ASSERT_EQ(timetableBoard(late.data(), late.size(), saturdayNight + 46 * 60, b, nullptr, 360), TimetableResult::Ok);
     ASSERT_GE(b.count, 1u);
     EXPECT_EQ(b.departures[0].at, kEightParis + 7 * 86400);
 
     // A holiday in the middle of the week: Wednesday evening, nothing on Thursday.
-    const std::string holiday = R"({"schema":1,"line":"C3","firstDay":20261221,"days":"aaa.a",)"
+    const std::string holiday = R"({"schema":1,"line":"12","firstDay":20261221,"days":"aaa.a",)"
                                 R"("utcOffsets":[[0,3600]],"patterns":[{"t":[28800]}]})";
     ASSERT_EQ(load(holiday, kMidnightUtc + 2 * 86400 + 22 * 3600, b), TimetableResult::Ok);
     ASSERT_EQ(b.count, 1u);
     EXPECT_EQ(b.departures[0].at, kEightParis + 4 * 86400);
 
     // Nothing in the rest of the timetable: still no departures, and not expired.
-    const std::string last = R"({"schema":1,"line":"C3","firstDay":20261221,"days":"aaaaaa.",)"
+    const std::string last = R"({"schema":1,"line":"12","firstDay":20261221,"days":"aaaaaa.",)"
                              R"("utcOffsets":[[0,3600]],"patterns":[{"t":[28800]}]})";
     ASSERT_EQ(load(last, saturdayNight, b), TimetableResult::Ok);
     EXPECT_EQ(b.count, 0u);
@@ -332,7 +332,7 @@ TEST(Timetable, LooksAheadToTheNextDayWithADeparture)
 
 TEST(Timetable, ATimetableThatHasNotStartedGivesItsFirstDeparture)
 {
-    const std::string later = R"({"schema":1,"line":"C3","firstDay":20261226,"days":"aa",)"
+    const std::string later = R"({"schema":1,"line":"12","firstDay":20261226,"days":"aa",)"
                               R"("utcOffsets":[[0,3600]],"patterns":[{"t":[28800]}]})";
     Board b{};
     TimetableInfo info{};
@@ -358,7 +358,7 @@ TEST(Timetable, LineCodesDecodeJsonEscapes)
 TEST(Timetable, ABoardIsKeptOnlyWhileItWouldComeOutTheSame)
 {
     // Three days, 08:00, 08:20, 12:00 and 25:10, with a holiday in the middle.
-    const std::string table = R"({"schema":1,"line":"C3","firstDay":20261221,"days":"a.a",)"
+    const std::string table = R"({"schema":1,"line":"12","firstDay":20261221,"days":"a.a",)"
                               R"("utcOffsets":[[0,3600]],"patterns":[{"t":[28800,30000,43200,90600]}]})";
     const auto same = [](const Board& a, const Board& b) {
         if (a.count != b.count || a.expired != b.expired) {

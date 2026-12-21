@@ -5,11 +5,11 @@ The watch reads the result (docs/timetable-file.md) and works out the next depar
 its own, with no phone. Runs on any computer with Python 3.9 or later; no other package.
 
     # Find the operator's spelling of a stop
-    python3 tools/make_timetable.py GTFS.zip --find-stop justice
+    python3 tools/make_timetable.py GTFS.zip --find-stop hall
 
-    # C3 from P. de Justice towards Amiral Mouchez, for the next 60 days
-    python3 tools/make_timetable.py GTFS.zip --line C3 --from "P. de Justice" \\
-        --to "Amiral Mouchez" --out timetable.json
+    # 12 from Town Hall towards Riverside Park, for the next 60 days
+    python3 tools/make_timetable.py GTFS.zip --line 12 --from "Town Hall" \\
+        --to "Riverside Park" --out timetable.json
 
 GTFS is the format most networks publish their timetables in (in France, on
 transport.data.gouv.fr). The feed may be a .zip file or a folder of .txt files.
@@ -554,7 +554,7 @@ def main(argv=None):
     parser.add_argument("gtfs", help="GTFS feed: a .zip file or a folder")
     parser.add_argument("--find-stop", metavar="TEXT", help="list stops whose name contains TEXT, then stop")
     parser.add_argument("--line", action="append", default=[],
-                        help="line short name, as on the bus (C3). Repeat for variants or other "
+                        help="line short name, as on the bus (12). Repeat for variants or other "
                              "lines serving the same stops; the first is the main one")
     parser.add_argument("--from", dest="origin", help="boarding stop: part of its name, or its id")
     parser.add_argument("--to", dest="dest", help="a later stop, which sets the direction")
