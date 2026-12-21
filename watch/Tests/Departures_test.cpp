@@ -69,6 +69,7 @@ TEST(ParseBoard, OptionalFieldsDefault)
     EXPECT_EQ(board.bufferSec, 0);
     EXPECT_FALSE(board.hasLineColor);
     EXPECT_FALSE(board.hasLineTextColor);
+    EXPECT_EQ(board.mode, Mode::Bus);
     ASSERT_EQ(board.count, 1u);
     EXPECT_FALSE(board.departures[0].live);
 }
@@ -268,4 +269,19 @@ TEST(ParseBoard, IgnoresMalformedLineColor)
               ParseResult::Ok);
     EXPECT_FALSE(board.hasLineColor);
     EXPECT_FALSE(board.hasLineTextColor);
+}
+
+TEST(ParseBoard, ReadsMode)
+{
+    const struct { const char* json; Mode mode; } cases[] = {
+        {"bus", Mode::Bus}, {"tram", Mode::Tram}, {"metro", Mode::Metro},
+        {"train", Mode::Train}, {"ferry", Mode::Ferry}, {"cable car", Mode::Bus}, {"Train", Mode::Bus},
+    };
+    for (const auto& c : cases) {
+        Board board{};
+        const std::string json = std::string(R"({"schema":1,"generatedAt":5,"line":"K","mode":")") +
+                                 c.json + R"(","departures":[]})";
+        ASSERT_EQ(parse(json, board), ParseResult::Ok) << c.json;
+        EXPECT_EQ(board.mode, c.mode) << c.json;
+    }
 }

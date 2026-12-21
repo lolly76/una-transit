@@ -10,7 +10,7 @@
 #include "LineBadge.hpp"
 
 // Glance service: reads the departures file and shows when to leave for the
-// next reachable departure. Top row: bus icon, line badge, direction. Bottom
+// next reachable departure. Top row: vehicle icon, line badge, direction. Bottom
 // row: the instruction.
 class Service
 {
@@ -58,6 +58,7 @@ private:
     uint8_t mBadgePixels[2][Transit::kBadgePixels];
     uint8_t mBadgeBuffer;
 
+    const uint8_t* mShownIcon;
     char    mShownLine[Transit::kLineSize];
     char    mShownPlace[GLANCE_TEXT_SIZE];
     uint8_t mShownBadgeColor;

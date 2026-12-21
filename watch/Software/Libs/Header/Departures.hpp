@@ -21,6 +21,9 @@ constexpr int64_t kLeaveNowWindowSec   = 60;
 constexpr size_t  kMaxFileSize         = 1024;
 constexpr const char* kFileName        = "departures.json";
 
+/// Kind of vehicle, for the icon. Unknown or missing values mean Bus.
+enum class Mode : uint8_t { Bus, Tram, Metro, Train, Ferry };
+
 struct Departure {
     int64_t at;    // Unix seconds, UTC
     bool    live;  // real-time prediction rather than a scheduled time
@@ -29,6 +32,7 @@ struct Departure {
 struct Board {
     int64_t   generatedAt;
     char      line[kLineSize];
+    Mode      mode;
     char      stop[kNameSize];
     char      direction[kNameSize];
     bool      hasLineColor;      // lineColor was given

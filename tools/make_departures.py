@@ -27,7 +27,8 @@ SCENARIOS = {
 }
 
 
-def build(scenario, now, line, stop, direction, walk, buffer, line_color=None, line_text_color=None):
+def build(scenario, now, line, stop, direction, walk, buffer, line_color=None, line_text_color=None,
+          mode=None):
     spec = SCENARIOS[scenario]
     board = {
         "schema": 1,
@@ -39,6 +40,8 @@ def build(scenario, now, line, stop, direction, walk, buffer, line_color=None, l
         "bufferSec": buffer,
         "departures": [{"at": now + offset, "live": live} for offset, live in spec["departures"]],
     }
+    if mode:
+        board["mode"] = mode
     if line_color:
         board["lineColor"] = line_color
     if line_text_color:
@@ -54,6 +57,8 @@ def main(argv=None):
     parser.add_argument("--line", default="C3")
     parser.add_argument("--stop", default="Palais de Justice")
     parser.add_argument("--direction", default="Amiral Mouchez")
+    parser.add_argument("--mode", choices=["bus", "tram", "metro", "train", "ferry"],
+                        help="vehicle shown by the icon (default: bus)")
     parser.add_argument("--line-color", help='badge colour as GTFS route_color, e.g. "3FA435"')
     parser.add_argument("--line-text-color", help="badge text colour (default: black or white, by contrast)")
     parser.add_argument("--walk", type=int, default=300, help="walking time in seconds")
@@ -62,7 +67,7 @@ def main(argv=None):
 
     now = args.now if args.now is not None else int(time.time())
     board = build(args.scenario, now, args.line, args.stop, args.direction, args.walk, args.buffer,
-                  args.line_color, args.line_text_color)
+                  args.line_color, args.line_text_color, args.mode)
     text = json.dumps(board, ensure_ascii=False, separators=(",", ":")) + "\n"
 
     if args.out:

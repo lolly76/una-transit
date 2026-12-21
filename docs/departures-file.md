@@ -31,6 +31,7 @@ board.
   "schema": 1,
   "generatedAt": 1766300000,
   "line": "C3",
+  "mode": "bus",
   "lineColor": "3FA435",
   "stop": "Palais de Justice",
   "direction": "Amiral Mouchez",
@@ -48,6 +49,7 @@ board.
 | `schema` | int | yes | Always `1`. The watch rejects any other value. |
 | `generatedAt` | int | yes | When the data was obtained from its source, in Unix seconds (UTC). The watch measures data age from this value, not from when the file arrived. |
 | `line` | string | yes | Line short name, as supplied by the operator (`C3`). Up to 7 bytes. |
+| `mode` | string | no | Vehicle, for the icon: `bus`, `tram`, `metro`, `train` or `ferry`, lower case. Any other value shows the bus. Default `bus`. |
 | `lineColor` | string | no | Badge colour as six hex digits, like GTFS `route_color` (`3FA435`); a leading `#` is accepted. Default teal. |
 | `lineTextColor` | string | no | Colour of the line code on the badge, same format, like GTFS `route_text_color`. Default black or white, whichever reads better on `lineColor`. |
 | `stop` | string | no | Boarding stop name, as supplied by the operator. Up to 31 bytes. |
@@ -65,6 +67,9 @@ departures by time and ignores entries after the fourth. Keep the whole file und
 
 The watch panel has 64 colours (two bits per channel), so `lineColor` is shown as the nearest
 of them: `3FA435` becomes `40C040`. A malformed colour is ignored and the default is used.
+
+`mode` follows GTFS `route_type`: 0 tram, 1 metro, 2 train, 3 bus, 4 ferry. Cable cars,
+funiculars and other types show the bus until they get their own icon.
 
 All times are absolute UTC, so the watch can keep counting down while the phone is out of
 reach. The watch's clock is set by the phone when they connect.

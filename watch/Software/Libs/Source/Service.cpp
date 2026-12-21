@@ -11,7 +11,7 @@
 #include "SDK/Messages/MessageGuard.hpp"
 
 #include "AsciiFold.hpp"
-#include "BusIcon.h"
+#include "ModeIcons.h"
 
 namespace
 {
@@ -26,6 +26,24 @@ uint8_t colorFor(Transit::Action action)
         default:                        return GlanceColor_t::GLANCE_COLOR_GRAY;
     }
 }
+
+const uint8_t* iconFor(Transit::Mode mode)
+{
+    switch (mode) {
+        case Transit::Mode::Tram:  return MODE_TRAM_ABGR2222;
+        case Transit::Mode::Metro: return MODE_METRO_ABGR2222;
+        case Transit::Mode::Train: return MODE_TRAIN_ABGR2222;
+        case Transit::Mode::Ferry: return MODE_FERRY_ABGR2222;
+        default:                   return MODE_BUS_ABGR2222;
+    }
+}
+
+// All icons share one size, so the title layout does not depend on the mode.
+static_assert(MODE_BUS_WIDTH == MODE_TRAM_WIDTH && MODE_BUS_WIDTH == MODE_METRO_WIDTH &&
+              MODE_BUS_WIDTH == MODE_TRAIN_WIDTH && MODE_BUS_WIDTH == MODE_FERRY_WIDTH &&
+              MODE_BUS_HEIGHT == MODE_TRAM_HEIGHT && MODE_BUS_HEIGHT == MODE_METRO_HEIGHT &&
+              MODE_BUS_HEIGHT == MODE_TRAIN_HEIGHT && MODE_BUS_HEIGHT == MODE_FERRY_HEIGHT,
+              "mode icons must have the same size");
 
 } // namespace
 
@@ -43,6 +61,7 @@ Service::Service(SDK::Kernel& kernel)
     , mTicks(0)
     , mBadgePixels{}
     , mBadgeBuffer(0)
+    , mShownIcon(nullptr)
     , mShownLine{}
     , mShownPlace{}
     , mShownBadgeColor(0xFF)
@@ -108,7 +127,7 @@ bool Service::configGui()
 void Service::createGuiControls()
 {
     mIcon = mGlanceUI.createImage();
-    mIcon.init({0, static_cast<uint16_t>(kTitleY)}, {BUS_ICON_WIDTH, BUS_ICON_HEIGHT}, BUS_ICON_ABGR2222);
+    mIcon.init({0, static_cast<uint16_t>(kTitleY)}, {MODE_BUS_WIDTH, MODE_BUS_HEIGHT}, MODE_BUS_ABGR2222);
 
     mBadge = mGlanceUI.createImage();
     mBadge.init({0, static_cast<uint16_t>(kTitleY)}, {Transit::kBadgeMinWidth, Transit::kBadgeHeight},
@@ -199,6 +218,13 @@ void Service::refresh()
                                   : Transit::contrastingText(badgeColor);
     showTitle(line, place, badgeColor, badgeText);
 
+    // A new buffer pointer makes the kernel redraw the icon.
+    const uint8_t* icon = iconFor(board != nullptr ? board->mode : Transit::Mode::Bus);
+    if (icon != mShownIcon) {
+        mIcon.setImage(icon);
+        mShownIcon = icon;
+    }
+
     // setText() and color() invalidate the form, so only touch what changed.
     if (std::strcmp(mShownValue, value) != 0) {
         mValue.setText(value);
@@ -225,7 +251,7 @@ void Service::showTitle(const char* line, const char* place, uint8_t badgeColor,
     char text[GLANCE_TEXT_SIZE];
     std::strcpy(text, place);
     const uint16_t row = static_cast<uint16_t>(mWidth - 2 * kMarginX);
-    const Transit::TitleLayout layout = Transit::layoutTitle(line, text, sizeof(text), BUS_ICON_WIDTH, row);
+    const Transit::TitleLayout layout = Transit::layoutTitle(line, text, sizeof(text), MODE_BUS_WIDTH, row);
     const uint16_t textY = static_cast<uint16_t>(kTitleY + kTextDy);
 
     mIcon.pos({static_cast<uint16_t>(kMarginX + layout.iconX), static_cast<uint16_t>(kTitleY)});

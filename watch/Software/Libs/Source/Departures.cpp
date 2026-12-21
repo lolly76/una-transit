@@ -47,6 +47,22 @@ void readOptionalColor(const SDK::JsonStreamReader& json, const char* key, bool&
     has = json.get(key, value) && parseHexColor(value.data(), value.size(), out);
 }
 
+Mode readMode(const SDK::JsonStreamReader& json)
+{
+    static const struct { const char* name; Mode mode; } kModes[] = {
+        {"tram", Mode::Tram}, {"metro", Mode::Metro}, {"train", Mode::Train}, {"ferry", Mode::Ferry},
+    };
+    std::string_view value;
+    if (json.get("mode", value)) {
+        for (const auto& m : kModes) {
+            if (value == m.name) {
+                return m.mode;
+            }
+        }
+    }
+    return Mode::Bus;
+}
+
 void sortDepartures(Departure* items, size_t count)
 {
     for (size_t i = 1; i < count; ++i) {
@@ -114,6 +130,7 @@ ParseResult parseBoard(const char* data, size_t len, Board& out)
     if (!readString(json, "line", board.line, sizeof(board.line))) {
         return ParseResult::MissingField;
     }
+    board.mode = readMode(json);
     readString(json, "stop", board.stop, sizeof(board.stop));
     readString(json, "direction", board.direction, sizeof(board.direction));
     readOptionalColor(json, "lineColor", board.hasLineColor, board.lineColor);
