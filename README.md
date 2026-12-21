@@ -1,8 +1,10 @@
 # UNA Transit
 
-UNA Transit is a UNA Watch app that shows when to leave for a transit line of the rider's choice, taking walking time and a personal buffer into account. It is distributed through the UNA app store only, so it works the same with Android, iOS or no phone: the official UNA app installs it and edits its settings.
+**Ready for controlled testing on a physical UNA Watch. Public release is on hold.** See the [audit results and remaining checks](ROADMAP.md#validation-status).
 
-The watch glance, the rider's settings in the UNA app and scheduled departures from operators' open timetables (GTFS), for the way out and the way back by time of day, are built and tested in the simulator; they have not run on a watch yet. Real-time departures depend on a data relay in the UNA app, which is not available yet.
+UNA Transit shows when to leave for a favorite line, allowing for walking time and a personal buffer. The glance calculates scheduled departures offline from operator timetables and switches between outbound and return journeys by time of day.
+
+The planned distribution channel is the UNA app store. Installation and settings through the official Android and iOS apps still need testing on hardware. Live predictions depend on a future data relay in the UNA app.
 
 ## Repository
 

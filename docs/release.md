@@ -1,6 +1,8 @@
 # Releasing the watch app on the UNA store
 
-The watch glance is distributed through the UNA app store, <https://apps.unawatch.com>.
+**Public release is on hold pending [hardware validation and defect review](../ROADMAP.md#validation-status).**
+
+The planned distribution channel is the UNA app store, <https://apps.unawatch.com>.
 The store and the UNA phone app install it on the watch. The release script prepares the
 upload; a person signs in to the store, uploads and publishes.
 
@@ -44,7 +46,4 @@ simulator screenshots in `build/watch-sim/glance-*.bmp` can be converted to PNG 
 
 ## What the store does not cover
 
-Today the glance only shows departures from a `departures.json` file placed in its folder
-(by USB, or over BLE during development). Until the watch computes departures from a
-timetable (roadmap milestone 3) it shows `No data yet`, so a public release only makes
-sense after that.
+The store package contains the app, manifest and icon. Riders supply their own [offline timetables](timetable-file.md) for outbound and return journeys. The simulator also accepts [departure snapshots](departures-file.md). Automatic live updates depend on a future relay in the UNA app.

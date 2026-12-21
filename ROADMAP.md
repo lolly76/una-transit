@@ -2,12 +2,33 @@
 
 **Goal.** Look at your watch and see which service to catch, where to board, and when to leave. Riders can check a favorite line or plan a trip home or to work from their current location. Every rider chooses their own network, line, stop and direction: nothing in the app is tied to one line or city. The first pilot runs on a commute in Le Havre (line C3); it is a test case, not a design constraint.
 
-**Independent of the phone's operating system.** UNA Transit is a watch app distributed through the UNA app store only. It ships no Android or iOS app of its own: the official UNA app, available on both, installs it and edits its settings. Riders on Android, iOS or with no phone at all get the same app.
+**Independent of the phone's operating system.** UNA Transit is a watch app intended for distribution through the UNA app store only. It ships no Android or iOS app of its own: the official UNA app, available on both, installs it and edits its settings. Riders on Android, iOS or with no phone at all get the same app.
 
 **What this means for data.** The watch has no internet access, and the UNA app does not yet pass data from the internet to third-party watch apps. So the app is built in two layers:
 
-- **Scheduled times, on the watch.** The watch computes departures from a timetable file built from the operator's open data (GTFS). This works today, for any network that publishes GTFS, with no phone involved.
-- **Real time, through the UNA app.** Live predictions need the UNA app to fetch data and drop it in the watch app's folder. This is a request to UNA (milestone 5). Both layers write the same departures file ([docs/departures-file.md](docs/departures-file.md)), so the watch view does not change when real time arrives.
+- **Scheduled times, on the watch.** The watch computes departures from a timetable file built from the operator's open data (GTFS). Once loaded, the timetable works offline. Feed compatibility varies by network.
+- **Real time, through the UNA app.** Live predictions need the UNA app to fetch data and drop it in the watch app's folder. This is a request to UNA (milestone 5). Live snapshots use [departures.json](docs/departures-file.md). Offline schedules use [timetable files](docs/timetable-file.md).
+
+## Validation status
+
+**21 December 2026 — Ready for controlled hardware testing. Public release is on hold.**
+
+The local audit covered [75e0b13](https://github.com/lolly76/una-transit/commit/75e0b13a0d444e7a9dc46cb9291a4e56bbad3a8a). The subsequent [5026432](https://github.com/lolly76/una-transit/commit/5026432e9b474a3f606a47a611da3b41e7723087) changed only the README and licence.
+
+| Local check | Result |
+|---|---|
+| Automated checks | 62 C++ tests, 15 Python tests and 23 simulator checks passed. The simulator count includes fixture setup. |
+| Display and data handling | Reviewed 28 screenshots. The simulator retained valid data during an incomplete transfer and reverted to the timetable once the sample predictions became stale. |
+| Timetable comparison | All 17,420 scheduled departures matched an independent reading of the feeds over 60 days starting 21 December 2026. Both directions were checked on LiA C3 (8,060) and Twisto T1 (9,360). Twisto required extraction first ([#39](https://github.com/lolly76/una-transit/issues/39)). |
+| Build and packaging | UNA SDK `1a27ae8`, Arm GNU 14.3.Rel1. Validated the manifest and seven settings. A local test tag produced a 44,912-byte `.uapp`. The ZIP passed integrity checks and all three entries matched their source files. The build used the development app ID. |
+
+### Before public release
+
+- [ ] Resolve and retest wrong-direction advice after a corrupt return file [#50](https://github.com/lolly76/una-transit/issues/50), the hidden direction during renewal warnings [#51](https://github.com/lolly76/una-transit/issues/51), and the loss of walking time on malformed input [#52](https://github.com/lolly76/una-transit/issues/52). Review the other open defects before approving a release.
+- [ ] Install the build on a physical UNA Watch. Check the display, USB and BLE file transfers, reconnection, battery use and stability over several days. Investigate SDK and linker warnings during hardware validation.
+- [ ] Verify installation and settings through the official UNA app on both Android and iOS.
+- [ ] Run the ten-trip pilot in milestone 4 and record the results. The target is a correct direction and scheduled time on at least nine trips.
+- [ ] Complete the [store release checks](docs/release.md) with the store-issued app ID and test the exact candidate package.
 
 ## 1. Watch view and departure logic
 
@@ -29,7 +50,7 @@
 
 - Write a timetable tool that runs on any computer (Python, no phone): it reads an operator's GTFS feed, keeps the rider's stops and directions, and writes a compact timetable file with its service calendar. *Done: [`tools/make_timetable.py`](tools/make_timetable.py), [timetable file](docs/timetable-file.md).*
 - Copy the timetable file to the watch over USB; the watch mounts as a drive on Windows, macOS and Linux. Later, the UNA app can deliver it (milestone 5). *Documented; not yet tried on a watch.*
-- On the watch, compute the next departures for today's service day, including services after midnight, holidays and no service. Mark every departure as scheduled, never live, and warn when the timetable is about to expire. *Done, including clock changes.*
+- On the watch, compute the next departures for today's service day, including services after midnight, holidays and no service. Mark every departure as scheduled, never live, and warn when the timetable is about to expire. *Implemented. Clock changes remain under review in [#8](https://github.com/lolly76/una-transit/issues/8).*
 - Test both directions of the pilot commute (C3 between P. de Justice and Amiral Mouchez, in Le Havre) and at least one line of another mode, such as a tram. *Done in the simulator with the LiA feed of 20 December 2026 (C3 both ways, tram A): the watch's departures match the feed's. Still to check on a watch, on the way home.*
 - Let the rider pick the stop and direction in the UNA app, from the stops of the timetable on the watch. The UNA app cannot read the timetable today, so for now they are chosen when the timetable is made.
 

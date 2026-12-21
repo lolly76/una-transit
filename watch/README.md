@@ -1,8 +1,6 @@
 # UNA Transit watch glance
 
-A UNA Watch glance that reads `departures.json` from its app folder and tells the rider
-when to leave for the next reachable departure. The file format is in
-[docs/departures-file.md](../docs/departures-file.md).
+The glance calculates when to leave using [offline timetables](../docs/timetable-file.md) or a fresh [departure snapshot](../docs/departures-file.md). See the [validation status](../ROADMAP.md#validation-status) for hardware checks and release readiness.
 
 | Path | Contents |
 |---|---|
