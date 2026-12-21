@@ -23,7 +23,7 @@ SHOTS = [
     ("stale", "Old data is flagged, never shown as fresh"),
 ]
 
-WIDTH, HEIGHT = 1200, 600
+WIDTH, HEIGHT = 1024, 512  # the store takes animated images up to 1024 x 2048
 SCALE = 4  # the glance is 240 x 60
 
 
@@ -34,7 +34,7 @@ def main(argv=None):
     parser.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "..", "store", "screenshots"))
     args = parser.parse_args(argv)
 
-    font = ImageFont.truetype(args.font, 44)
+    font = ImageFont.truetype(args.font, 40)
     os.makedirs(args.out, exist_ok=True)
     frames = []
     for number, (scenario, caption) in enumerate(SHOTS, 1):
@@ -47,8 +47,8 @@ def main(argv=None):
         image = Image.new("RGB", (WIDTH, HEIGHT), (0, 0, 0))
         draw = ImageDraw.Draw(image)
         text_width = draw.textlength(caption, font=font)
-        draw.text(((WIDTH - text_width) / 2, 90), caption, font=font, fill=(230, 230, 230))
-        top = 230
+        draw.text(((WIDTH - text_width) / 2, 70), caption, font=font, fill=(230, 230, 230))
+        top = 200
         draw.rounded_rectangle((WIDTH // 2 - glance.width // 2 - 24, top - 24,
                                 WIDTH // 2 + glance.width // 2 + 24, top + glance.height + 24),
                                radius=36, outline=(70, 70, 70), width=4)

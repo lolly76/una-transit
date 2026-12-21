@@ -47,7 +47,7 @@ https://github.com/lolly76/una-transit/blob/main/docs/data-licences.md
 ## Preview images
 
 Upload these from `store/screenshots/` on the **Details** tab, in this order. They are made
-from the simulator with a made-up line by `tools/make_store_images.py`; each is 1200 x 600
+from the simulator with a made-up line by `tools/make_store_images.py`; each is 1024 x 512
 and under 20 KB.
 
 | File | Caption on the image |
