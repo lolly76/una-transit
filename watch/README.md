@@ -5,7 +5,7 @@ The glance calculates when to leave using [offline timetables](../docs/timetable
 | Path | Contents |
 |---|---|
 | `Software/Libs/Source/Departures.cpp` | Parsing and leave-time logic, no kernel dependency |
-| `Software/Libs/Source/Service.cpp` | Glance service: reloads the file every 5 s, updates the text every tick |
+| `Software/Libs/Source/Service.cpp` | Glance service: reloads the timetable, the settings and the departures file every 5 s, updates the text every tick |
 | `Software/App/UnaTransit-CMake/` | `.uapp` build for the watch |
 | `Software/simulator/` | Desktop simulator and one test per glance state, checking the text shown and saving a screenshot |
 | `Tests/` | Host unit tests (GoogleTest) |

@@ -11,7 +11,8 @@
 #include "Settings.hpp"
 #include "Timetable.hpp"
 
-// Glance service: reads the departures file and shows when to leave for the
+// Glance service: reads the timetables on the watch, the rider's settings and
+// the departures file sent by a phone, and shows when to leave for the
 // next reachable departure. Top row: vehicle icon, line badge, direction. Bottom
 // row: the instruction.
 class Service
