@@ -7,6 +7,7 @@
 #include "SDK/JSON/JsonStreamReader.hpp"
 
 #include "AsciiFold.hpp"
+#include "LineBadge.hpp"
 
 namespace Transit
 {
@@ -35,6 +36,15 @@ bool readOptionalSeconds(const SDK::JsonStreamReader& json, const char* key, int
     }
     out = static_cast<int32_t>(value);
     return true;
+}
+
+// Optional "RRGGBB" colour. A malformed value is ignored rather than rejecting
+// the whole board: the default colour is shown instead.
+void readOptionalColor(const SDK::JsonStreamReader& json, const char* key, bool& has,
+                       uint8_t& out)
+{
+    std::string_view value;
+    has = json.get(key, value) && parseHexColor(value.data(), value.size(), out);
 }
 
 void sortDepartures(Departure* items, size_t count)
@@ -106,6 +116,8 @@ ParseResult parseBoard(const char* data, size_t len, Board& out)
     }
     readString(json, "stop", board.stop, sizeof(board.stop));
     readString(json, "direction", board.direction, sizeof(board.direction));
+    readOptionalColor(json, "lineColor", board.hasLineColor, board.lineColor);
+    readOptionalColor(json, "lineTextColor", board.hasLineTextColor, board.lineTextColor);
 
     if (!readOptionalSeconds(json, "walkSec", kMaxWalkSec, board.walkSec) ||
         !readOptionalSeconds(json, "bufferSec", kMaxBufferSec, board.bufferSec)) {
@@ -187,23 +199,17 @@ int64_t displayMinutes(int64_t seconds)
 }
 
 void formatGlance(const Board* board, const Advice& advice,
-                  char* title, size_t titleSize, char* value, size_t valueSize)
+                  char* place, size_t placeSize, char* value, size_t valueSize)
 {
-    if (titleSize > 0) {
-        title[0] = '\0';
+    if (placeSize > 0) {
+        place[0] = '\0';
     }
-    if (board != nullptr && titleSize > 0) {
-        const char* place = board->direction[0] != '\0' ? board->direction : board->stop;
-        char full[kLineSize + kNameSize + 1];
-        if (place[0] != '\0') {
-            std::snprintf(full, sizeof(full), "%s %s", board->line, place);
-        } else {
-            std::snprintf(full, sizeof(full), "%s", board->line);
-        }
+    if (board != nullptr && placeSize > 0) {
+        const char* name = board->direction[0] != '\0' ? board->direction : board->stop;
         // Operator names keep their accents in the file; the glance fonts are ASCII only.
-        foldToAscii(full, std::strlen(full), title, titleSize);
+        foldToAscii(name, std::strlen(name), place, placeSize);
     } else {
-        copyUtf8(title, titleSize, "UNA Transit", 11);
+        copyUtf8(place, placeSize, "UNA Transit", 11);
     }
 
     const long long departs = static_cast<long long>(displayMinutes(advice.departsInSec));

@@ -31,6 +31,10 @@ struct Board {
     char      line[kLineSize];
     char      stop[kNameSize];
     char      direction[kNameSize];
+    bool      hasLineColor;      // lineColor was given
+    uint8_t   lineColor;         // glance RGB222 byte (RRGGBB, 2 bits each)
+    bool      hasLineTextColor;  // lineTextColor was given
+    uint8_t   lineTextColor;
     int32_t   walkSec;
     int32_t   bufferSec;
     Departure departures[kMaxDepartures];  // sorted by time
@@ -72,10 +76,11 @@ Advice advise(const Board* board, int64_t now, int64_t staleAfterSec = kDefaultS
 /// Whole minutes for display, rounded down, never negative.
 int64_t displayMinutes(int64_t seconds);
 
-/// Glance text: a title line and a value line, ASCII only, each NUL-terminated
-/// and cut to fit.
+/// Glance text, ASCII only, each NUL-terminated and cut to fit: the place shown
+/// beside the line badge (direction, else stop, else nothing; "UNA Transit"
+/// without a board) and the instruction line.
 void formatGlance(const Board* board, const Advice& advice,
-                  char* title, size_t titleSize, char* value, size_t valueSize);
+                  char* place, size_t placeSize, char* value, size_t valueSize);
 
 /// Copy at most dstSize - 1 bytes, never splitting a UTF-8 character.
 void copyUtf8(char* dst, size_t dstSize, const char* src, size_t srcLen);

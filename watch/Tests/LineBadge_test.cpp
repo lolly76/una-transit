@@ -1,0 +1,135 @@
+#include <gtest/gtest.h>
+
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+
+#include "LineBadge.hpp"
+
+using namespace Transit;
+
+TEST(LineBadge, ParsesGtfsColors)
+{
+    uint8_t c = 0;
+    ASSERT_TRUE(parseHexColor("3FA435", 6, c));  // Le Havre C3 green
+    EXPECT_EQ(c, 0x1D);
+    ASSERT_TRUE(parseHexColor("#ffffff", 7, c));
+    EXPECT_EQ(c, 0x3F);
+    ASSERT_TRUE(parseHexColor("000000", 6, c));
+    EXPECT_EQ(c, 0x00);
+    ASSERT_TRUE(parseHexColor("E2001A", 6, c));  // red
+    EXPECT_EQ(c, 0x30);
+    ASSERT_TRUE(parseHexColor("0080C0", 6, c));
+    EXPECT_EQ(c, 0x0B);
+}
+
+TEST(LineBadge, RejectsMalformedColors)
+{
+    uint8_t c = 0x2A;
+    EXPECT_FALSE(parseHexColor("", 0, c));
+    EXPECT_FALSE(parseHexColor("#FFF", 4, c));
+    EXPECT_FALSE(parseHexColor("12345G", 6, c));
+    EXPECT_FALSE(parseHexColor("1234567", 7, c));
+    EXPECT_EQ(c, 0x2A);
+}
+
+TEST(LineBadge, PicksReadableText)
+{
+    EXPECT_EQ(contrastingText(0x00), kColorWhite);
+    EXPECT_EQ(contrastingText(0x3F), kColorBlack);
+    EXPECT_EQ(contrastingText(0x30), kColorWhite);  // red
+    EXPECT_EQ(contrastingText(0x03), kColorWhite);  // blue
+    EXPECT_EQ(contrastingText(0x3C), kColorBlack);  // yellow
+    EXPECT_EQ(contrastingText(0x0A), kColorWhite);  // teal
+    EXPECT_EQ(contrastingText(0x0B), kColorWhite);  // mid blue
+    EXPECT_EQ(contrastingText(0x1D), kColorBlack);  // Le Havre green
+}
+
+TEST(LineBadge, MeasuresText)
+{
+    EXPECT_EQ(textWidth("", TextFont::SemiBold18), 0);
+    EXPECT_EQ(textWidth("C3", TextFont::SemiBold18), 14 + 12);
+    EXPECT_EQ(textWidth("C3", TextFont::SemiBold20), 15 + 13);
+    // Anything outside printable ASCII is drawn as '?'.
+    EXPECT_EQ(textWidth("\x01", TextFont::SemiBold18), textWidth("?", TextFont::SemiBold18));
+}
+
+TEST(LineBadge, FitsTextWithEllipsis)
+{
+    char out[32];
+    EXPECT_EQ(fitText("Gare", TextFont::SemiBold18, 200, out, sizeof(out)), textWidth("Gare", TextFont::SemiBold18));
+    EXPECT_STREQ(out, "Gare");
+
+    const uint16_t w = fitText("Amiral Mouchez", TextFont::SemiBold18, 80, out, sizeof(out));
+    EXPECT_LE(w, 80);
+    EXPECT_EQ(w, textWidth(out, TextFont::SemiBold18));
+    EXPECT_EQ(std::strncmp(out, "Amiral", 6), 0);
+    EXPECT_EQ(std::strcmp(out + std::strlen(out) - 2, ".."), 0);
+
+    // A cut never leaves a space before the dots.
+    fitText("Gare Routiere", TextFont::SemiBold18, 62, out, sizeof(out));
+    EXPECT_STREQ(out, "Gare..");
+
+    fitText("Anything", TextFont::SemiBold18, 0, out, sizeof(out));
+    EXPECT_STREQ(out, "..");
+}
+
+TEST(LineBadge, BadgeWidthFollowsTheCode)
+{
+    EXPECT_EQ(badgeWidth("1"), 12 + 2 * kBadgePadding);
+    EXPECT_EQ(badgeWidth("."), kBadgeMinWidth);
+    EXPECT_EQ(badgeWidth("C3"), 26 + 2 * kBadgePadding);
+    EXPECT_GT(badgeWidth("NOCT"), badgeWidth("C3"));
+    EXPECT_EQ(badgeWidth("WWWWWWW"), kBadgeMaxWidth);
+}
+
+TEST(LineBadge, RendersRoundedCorners)
+{
+    const uint16_t w = 40;
+    std::vector<uint8_t> px(kBadgePixels, 0xAA);
+    renderBadge(0x1D, w, px.data());
+
+    auto at = [&](int x, int y) { return px[static_cast<size_t>(y) * w + x]; };
+    // Centre: opaque, colour stored B, G, R from bit 4 down (ABGR2222).
+    EXPECT_EQ(at(20, 12), 0xC0 | (1 << 4) | (3 << 2) | 1);
+    // Corners: transparent. Edge midpoints: opaque.
+    EXPECT_EQ(at(0, 0) >> 6, 0);
+    EXPECT_EQ(at(w - 1, 0) >> 6, 0);
+    EXPECT_EQ(at(0, kBadgeHeight - 1) >> 6, 0);
+    EXPECT_EQ(at(w - 1, kBadgeHeight - 1) >> 6, 0);
+    EXPECT_EQ(at(0, 12) >> 6, 3);
+    EXPECT_EQ(at(20, 0) >> 6, 3);
+    // Nothing written past the badge.
+    EXPECT_EQ(px[static_cast<size_t>(w) * kBadgeHeight], 0xAA);
+}
+
+TEST(LineBadge, CentresTheTitleRow)
+{
+    char text[32] = "Amiral Mouchez";
+    const TitleLayout l = layoutTitle("C3", text, sizeof(text), 20, 220);
+    EXPECT_STREQ(text, "Amiral Mouchez");
+    EXPECT_EQ(l.badgeWidth, badgeWidth("C3"));
+    EXPECT_LT(l.iconX, l.badgeX);
+    EXPECT_LT(l.badgeX, l.textX);
+    const int right = l.textX + l.textWidth;
+    EXPECT_LE(right, 220);
+    // Same margin on both sides, give or take a pixel.
+    EXPECT_LE(std::abs((220 - right) - l.iconX), 1);
+}
+
+TEST(LineBadge, CutsALongDirection)
+{
+    char text[32] = "Centre Commercial Grand Cap";
+    const TitleLayout l = layoutTitle("NOCT", text, sizeof(text), 20, 220);
+    EXPECT_LE(l.textX + l.textWidth, 220);
+    EXPECT_EQ(std::strcmp(text + std::strlen(text) - 2, ".."), 0);
+    EXPECT_EQ(l.textWidth, textWidth(text, TextFont::SemiBold18));
+}
+
+TEST(LineBadge, NoBadgeWithoutALine)
+{
+    char text[32] = "UNA Transit";
+    const TitleLayout l = layoutTitle("", text, sizeof(text), 20, 220);
+    EXPECT_EQ(l.badgeWidth, 0);
+    EXPECT_LT(l.iconX, l.textX);
+}

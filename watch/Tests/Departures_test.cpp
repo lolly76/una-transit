@@ -67,6 +67,8 @@ TEST(ParseBoard, OptionalFieldsDefault)
     EXPECT_STREQ(board.direction, "");
     EXPECT_EQ(board.walkSec, 0);
     EXPECT_EQ(board.bufferSec, 0);
+    EXPECT_FALSE(board.hasLineColor);
+    EXPECT_FALSE(board.hasLineTextColor);
     ASSERT_EQ(board.count, 1u);
     EXPECT_FALSE(board.departures[0].live);
 }
@@ -212,7 +214,7 @@ TEST(FormatGlance, Texts)
     const Board b = makeBoard(kNow, 300, 60, {kNow + 600});
 
     formatGlance(&b, advise(&b, kNow), title, sizeof(title), value, sizeof(value));
-    EXPECT_STREQ(title, "C3 Amiral Mouchez");
+    EXPECT_STREQ(title, "Amiral Mouchez");
     EXPECT_STREQ(value, "Leave in 4 min");
 
     formatGlance(&b, advise(&b, kNow + 200, 3600), title, sizeof(title), value, sizeof(value));
@@ -238,10 +240,32 @@ TEST(FormatGlance, TitleFallsBackToStopAndFitsBuffer)
     b.direction[0] = '\0';
     std::strcpy(b.stop, "Palais de Justice");
     formatGlance(&b, advise(&b, kNow), title, sizeof(title), value, sizeof(value));
-    EXPECT_STREQ(title, "C3 Palais de Justice");
+    EXPECT_STREQ(title, "Palais de Justice");
     EXPECT_STREQ(value, "No departures");
 
     std::strcpy(b.direction, "0123456789012345678901234567890");  // 31 bytes
     formatGlance(&b, advise(&b, kNow), title, sizeof(title), value, sizeof(value));
     EXPECT_EQ(std::strlen(title), 31u);
+}
+
+TEST(ParseBoard, ReadsLineColors)
+{
+    Board board{};
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","lineColor":"3FA435",)"
+                    R"("lineTextColor":"#FFFFFF","departures":[]})", board),
+              ParseResult::Ok);
+    ASSERT_TRUE(board.hasLineColor);
+    EXPECT_EQ(board.lineColor, 0x1D);
+    ASSERT_TRUE(board.hasLineTextColor);
+    EXPECT_EQ(board.lineTextColor, 0x3F);
+}
+
+TEST(ParseBoard, IgnoresMalformedLineColor)
+{
+    Board board{};
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","lineColor":"green",)"
+                    R"("lineTextColor":"","departures":[]})", board),
+              ParseResult::Ok);
+    EXPECT_FALSE(board.hasLineColor);
+    EXPECT_FALSE(board.hasLineTextColor);
 }

@@ -13,12 +13,13 @@
 
 - Define the departures file and build a watch glance that reads it, counts down locally and says when to leave. *Done: glance, file format, unit tests and simulator.*
 - Calculate when to leave by subtracting walking time and the buffer from the departure time. If the first departure is out of reach, suggest the next one. Handle stale data, the last departure and no service. *Done in the watch logic.*
+- Show the line as on the network's signage: a bus icon, then the line code on a rounded badge in the line's colour (GTFS `route_color`, or the rider's own choice), then the direction. *Done: badge colour from the departures file.*
 - Build the `.uapp` and install it on a physical watch. Check the glance against the simulator screenshots, and that it reads a file copied to its folder.
 - Keep lines, stops and networks out of the code. Line and stop names are shown as the operator supplies them, so test long names and accented characters on the watch's fonts.
 
 ## 2. Rider settings in the UNA app
 
-- Declare the settings in the app manifest so the UNA app shows them on Android and iOS: stop and direction to watch, walking time, buffer, and the stale-data threshold.
+- Declare the settings in the app manifest so the UNA app shows them on Android and iOS: stop and direction to watch, walking time, buffer, the stale-data threshold, and a line colour that overrides the network's.
 - Read them on the watch with defaults for every field, as the SDK's configuration contract requires.
 - Check the settings screen in the UNA app on both platforms, and that a change applies the next time the glance opens.
 

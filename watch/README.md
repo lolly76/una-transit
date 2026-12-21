@@ -12,7 +12,7 @@ when to leave for the next reachable departure. The file format is in
 | `Software/simulator/` | Desktop simulator and one screenshot test per glance state |
 | `Tests/` | Host unit tests (GoogleTest) |
 | `samples/departures.json` | Example file |
-| `app-manifest.json`, `Resources/` | Store manifest and icons |
+| `app-manifest.json`, `Resources/` | Store manifest and icons. `bus_glance.png` is the glance's bus pictogram, drawn by `tools/make_bus_icon.py` and converted to `Software/Libs/Header/BusIcon.h` with the SDK's `png2abgr2222.py` (see the script) |
 
 ## Set up
 

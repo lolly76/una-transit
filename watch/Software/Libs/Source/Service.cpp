@@ -10,6 +10,9 @@
 #include "SDK/Messages/CommandMessages.hpp"
 #include "SDK/Messages/MessageGuard.hpp"
 
+#include "AsciiFold.hpp"
+#include "BusIcon.h"
+
 namespace
 {
 
@@ -29,13 +32,21 @@ uint8_t colorFor(Transit::Action action)
 Service::Service(SDK::Kernel& kernel)
     : mKernel(kernel)
     , mGlanceUI()
-    , mTitle()
+    , mIcon()
+    , mBadge()
+    , mBadgeText()
+    , mPlace()
     , mValue()
     , mWidth(240)
     , mBoard{}
     , mHasBoard(false)
     , mTicks(0)
-    , mShownTitle{}
+    , mBadgePixels{}
+    , mBadgeBuffer(0)
+    , mShownLine{}
+    , mShownPlace{}
+    , mShownBadgeColor(0xFF)
+    , mShownBadgeText(0xFF)
     , mShownValue{}
     , mShownColor(0xFF)
 {
@@ -84,7 +95,7 @@ void Service::run()
 bool Service::configGui()
 {
     if (auto gc = SDK::make_msg<SDK::Message::RequestGlanceConfig>(mKernel)) {
-        if (gc.send(100) && gc.ok() && gc->maxControls >= 2) {
+        if (gc.send(100) && gc.ok() && gc->maxControls >= kControlsUsed) {
             mGlanceUI.setWidth(gc->width);
             mGlanceUI.setHeight(gc->height);
             mWidth = static_cast<int16_t>(gc->width);
@@ -96,17 +107,32 @@ bool Service::configGui()
 
 void Service::createGuiControls()
 {
-    const uint16_t w = static_cast<uint16_t>(mWidth - 2 * kTitleX);
+    mIcon = mGlanceUI.createImage();
+    mIcon.init({0, static_cast<uint16_t>(kTitleY)}, {BUS_ICON_WIDTH, BUS_ICON_HEIGHT}, BUS_ICON_ABGR2222);
 
-    mTitle = mGlanceUI.createText();
-    mTitle.pos({kTitleX, kTitleY}, {w, kTitleH})
-        .font(GlanceFont_t::GLANCE_FONT_POPPINS_SEMIBOLD_20)
-        .color(GlanceColor_t::GLANCE_COLOR_TEAL)
-        .setText("UNA Transit")
+    mBadge = mGlanceUI.createImage();
+    mBadge.init({0, static_cast<uint16_t>(kTitleY)}, {Transit::kBadgeMinWidth, Transit::kBadgeHeight},
+                mBadgePixels[0]);
+    mBadge.hide();
+
+    mBadgeText = mGlanceUI.createText();
+    mBadgeText.pos({0, static_cast<uint16_t>(kTitleY + kTextDy)}, {Transit::kBadgeMinWidth, kTextH})
+        .font(GlanceFont_t::GLANCE_FONT_POPPINS_SEMIBOLD_18)
+        .color(Transit::kColorWhite)
+        .setText("")
         .alignment(GlanceAlignH_t::GLANCE_ALIGN_H_CENTER);
+    mBadgeText.hide();
 
+    mPlace = mGlanceUI.createText();
+    mPlace.pos({0, static_cast<uint16_t>(kTitleY + kTextDy)}, {1, kTextH})
+        .font(GlanceFont_t::GLANCE_FONT_POPPINS_SEMIBOLD_18)
+        .color(GlanceColor_t::GLANCE_COLOR_WHITE)
+        .setText("")
+        .alignment(GlanceAlignH_t::GLANCE_ALIGN_H_LEFT);
+
+    const uint16_t w = static_cast<uint16_t>(mWidth - 2 * kMarginX);
     mValue = mGlanceUI.createText();
-    mValue.pos({kValueX, kValueY}, {w, kValueH})
+    mValue.pos({kMarginX, kValueY}, {w, kValueH})
         .font(GlanceFont_t::GLANCE_FONT_POPPINS_SEMIBOLD_25)
         .color(GlanceColor_t::GLANCE_COLOR_GRAY)
         .setText("---")
@@ -156,15 +182,24 @@ void Service::refresh()
     const Transit::Board* board = mHasBoard ? &mBoard : nullptr;
     const Transit::Advice advice = Transit::advise(board, now);
 
-    char title[GLANCE_TEXT_SIZE];
+    char place[GLANCE_TEXT_SIZE];
     char value[GLANCE_TEXT_SIZE];
-    Transit::formatGlance(board, advice, title, sizeof(title), value, sizeof(value));
+    Transit::formatGlance(board, advice, place, sizeof(place), value, sizeof(value));
+
+    char line[Transit::kLineSize] = "";
+    uint8_t badgeColor = Transit::kDefaultLineColor;
+    if (board != nullptr) {
+        Transit::foldToAscii(board->line, std::strlen(board->line), line, sizeof(line));
+        if (board->hasLineColor) {
+            badgeColor = board->lineColor;
+        }
+    }
+    const uint8_t badgeText = (board != nullptr && board->hasLineTextColor)
+                                  ? board->lineTextColor
+                                  : Transit::contrastingText(badgeColor);
+    showTitle(line, place, badgeColor, badgeText);
 
     // setText() and color() invalidate the form, so only touch what changed.
-    if (std::strcmp(mShownTitle, title) != 0) {
-        mTitle.setText(title);
-        std::strcpy(mShownTitle, title);
-    }
     if (std::strcmp(mShownValue, value) != 0) {
         mValue.setText(value);
         std::strcpy(mShownValue, value);
@@ -174,6 +209,47 @@ void Service::refresh()
         mValue.color(color);
         mShownColor = color;
     }
+}
+
+void Service::showTitle(const char* line, const char* place, uint8_t badgeColor, uint8_t badgeText)
+{
+    if (std::strcmp(mShownLine, line) == 0 && std::strcmp(mShownPlace, place) == 0 &&
+        mShownBadgeColor == badgeColor && mShownBadgeText == badgeText) {
+        return;
+    }
+    std::strcpy(mShownLine, line);
+    std::strcpy(mShownPlace, place);
+    mShownBadgeColor = badgeColor;
+    mShownBadgeText = badgeText;
+
+    char text[GLANCE_TEXT_SIZE];
+    std::strcpy(text, place);
+    const uint16_t row = static_cast<uint16_t>(mWidth - 2 * kMarginX);
+    const Transit::TitleLayout layout = Transit::layoutTitle(line, text, sizeof(text), BUS_ICON_WIDTH, row);
+    const uint16_t textY = static_cast<uint16_t>(kTitleY + kTextDy);
+
+    mIcon.pos({static_cast<uint16_t>(kMarginX + layout.iconX), static_cast<uint16_t>(kTitleY)});
+
+    if (layout.badgeWidth > 0) {
+        mBadgeBuffer ^= 1;
+        uint8_t* pixels = mBadgePixels[mBadgeBuffer];
+        Transit::renderBadge(badgeColor, layout.badgeWidth, pixels);
+        const uint16_t x = static_cast<uint16_t>(kMarginX + layout.badgeX);
+        mBadge.init({x, static_cast<uint16_t>(kTitleY)}, {layout.badgeWidth, Transit::kBadgeHeight}, pixels);
+        mBadge.show();
+        mBadgeText.pos({x, textY}, {layout.badgeWidth, kTextH}).color(badgeText).setText(line);
+        mBadgeText.show();
+    } else {
+        mBadge.hide();
+        mBadge.invalidate();
+        mBadgeText.hide();
+        mBadgeText.invalidate();
+    }
+
+    const uint16_t textW = layout.textWidth > 0 ? layout.textWidth : 1;
+    // A few pixels of slack: the simulator draws a slightly wider font.
+    mPlace.pos({static_cast<uint16_t>(kMarginX + layout.textX), textY}, {static_cast<uint16_t>(textW + 4), kTextH})
+        .setText(text);
 }
 
 void Service::sendUpdate()

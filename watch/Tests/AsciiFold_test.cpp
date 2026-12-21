@@ -67,5 +67,5 @@ TEST(AsciiFold, GlanceTitleIsAscii)
     char title[32];
     char value[32];
     Transit::formatGlance(&b, Transit::advise(&b, 100), title, sizeof(title), value, sizeof(value));
-    EXPECT_STREQ(title, "T1 Hotel de Ville");
+    EXPECT_STREQ(title, "Hotel de Ville");
 }

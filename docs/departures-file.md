@@ -31,6 +31,7 @@ board.
   "schema": 1,
   "generatedAt": 1766300000,
   "line": "C3",
+  "lineColor": "3FA435",
   "stop": "Palais de Justice",
   "direction": "Amiral Mouchez",
   "walkSec": 300,
@@ -47,6 +48,8 @@ board.
 | `schema` | int | yes | Always `1`. The watch rejects any other value. |
 | `generatedAt` | int | yes | When the data was obtained from its source, in Unix seconds (UTC). The watch measures data age from this value, not from when the file arrived. |
 | `line` | string | yes | Line short name, as supplied by the operator (`C3`). Up to 7 bytes. |
+| `lineColor` | string | no | Badge colour as six hex digits, like GTFS `route_color` (`3FA435`); a leading `#` is accepted. Default teal. |
+| `lineTextColor` | string | no | Colour of the line code on the badge, same format, like GTFS `route_text_color`. Default black or white, whichever reads better on `lineColor`. |
 | `stop` | string | no | Boarding stop name, as supplied by the operator. Up to 31 bytes. |
 | `direction` | string | no | Headsign or direction, as supplied by the operator. Up to 31 bytes. |
 | `walkSec` | int | no | Walking time to the stop, 0 to 7200. Default 0. |
@@ -59,6 +62,9 @@ Strings longer than the limit are cut at a UTF-8 character boundary. The glance 
 have ASCII glyphs only, so the watch shows accented letters without their accents
 (`Hôtel de Ville` reads `Hotel de Ville`); keep the operator's spelling in the file. The watch sorts
 departures by time and ignores entries after the fourth. Keep the whole file under 1 KiB.
+
+The watch panel has 64 colours (two bits per channel), so `lineColor` is shown as the nearest
+of them: `3FA435` becomes `40C040`. A malformed colour is ignored and the default is used.
 
 All times are absolute UTC, so the watch can keep counting down while the phone is out of
 reach. The watch's clock is set by the phone when they connect.

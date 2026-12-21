@@ -25,7 +25,7 @@ if(BUILD_TESTING)
     foreach(scenario wait leave stale none)
         set(fs_root "${CMAKE_CURRENT_BINARY_DIR}/fs-${scenario}")
         add_test(NAME UnaTransitSeed_${scenario}
-            COMMAND ${Python3_EXECUTABLE} ${MAKE_DEPARTURES} --scenario ${scenario}
+            COMMAND ${Python3_EXECUTABLE} ${MAKE_DEPARTURES} --scenario ${scenario} --line-color 3FA435
                     --out "${fs_root}/departures.json")
         set_tests_properties(UnaTransitSeed_${scenario} PROPERTIES FIXTURES_SETUP fs_${scenario})
         add_test(NAME UnaTransitGlance_${scenario}

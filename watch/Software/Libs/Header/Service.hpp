@@ -7,9 +7,11 @@
 #include "SDK/Glance/GlanceControl.hpp"
 
 #include "Departures.hpp"
+#include "LineBadge.hpp"
 
-// Glance service: reads the departures file the companion app writes and shows
-// when to leave for the next reachable departure.
+// Glance service: reads the departures file and shows when to leave for the
+// next reachable departure. Top row: bus icon, line badge, direction. Bottom
+// row: the instruction.
 class Service
 {
 public:
@@ -24,29 +26,42 @@ private:
     void onGlanceTick();
     void reloadBoard();
     void refresh();
+    void showTitle(const char* line, const char* place, uint8_t badgeColor, uint8_t badgeText);
     void sendUpdate();
 
-    static constexpr int16_t kTitleX = 10;
-    static constexpr int16_t kTitleY = 0;
-    static constexpr uint16_t kTitleH = 28;
-    static constexpr int16_t kValueX = 10;
-    static constexpr int16_t kValueY = 26;
-    static constexpr uint16_t kValueH = 34;
+    static constexpr int16_t  kMarginX = 10;
+    static constexpr int16_t  kTitleY  = 2;    // icon and badge top
+    static constexpr int16_t  kTextDy  = 0;    // text box offset inside the 24 px row
+    static constexpr uint16_t kTextH   = 26;
+    static constexpr int16_t  kValueY  = 27;
+    static constexpr uint16_t kValueH  = 33;
+    static constexpr uint32_t kControlsUsed = 5;
 
     // Glance ticks arrive at 10 Hz; re-read the file every 5 s.
     static constexpr uint32_t kReloadEveryTicks = 50;
 
     const SDK::Kernel&       mKernel;
     SDK::Glance::Form        mGlanceUI;
-    SDK::Glance::ControlText mTitle;
-    SDK::Glance::ControlText mValue;
+    SDK::Glance::ControlImage mIcon;
+    SDK::Glance::ControlImage mBadge;
+    SDK::Glance::ControlText  mBadgeText;
+    SDK::Glance::ControlText  mPlace;
+    SDK::Glance::ControlText  mValue;
     int16_t                  mWidth;
 
     Transit::Board mBoard;
     bool           mHasBoard;
     uint32_t       mTicks;
 
-    char    mShownTitle[GLANCE_TEXT_SIZE];
+    // The kernel redraws an image only when its buffer pointer changes, so a
+    // new badge is drawn into the buffer that is not on screen.
+    uint8_t mBadgePixels[2][Transit::kBadgePixels];
+    uint8_t mBadgeBuffer;
+
+    char    mShownLine[Transit::kLineSize];
+    char    mShownPlace[GLANCE_TEXT_SIZE];
+    uint8_t mShownBadgeColor;
+    uint8_t mShownBadgeText;
     char    mShownValue[GLANCE_TEXT_SIZE];
     uint8_t mShownColor;
 };
