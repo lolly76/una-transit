@@ -11,7 +11,7 @@ include($ENV{UNA_SDK}/cmake/una-glance-simulator.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/../Libs/libs.cmake)
 
 una_add_glance_simulator(UnaTransitSimulator
-    APP_ID "29F6F60C87A97779"
+    APP_ID "6D103B399525D86E"
     SOURCES ${LIBS_SOURCES}
     INCLUDE_DIRS ${LIBS_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}
 )
@@ -50,7 +50,7 @@ if(BUILD_TESTING)
     set(expect_wait    "Advice: Leave in [34] min \\| 1[56] min")
     set(expect_leave   "Advice: Leave now \\| 1[34] min")
     set(expect_toolate "Advice: Next in [12] min \\| [45] min")
-    set(expect_variant "Advice: Leave in [34] min \\| C3b 1[89]")
+    set(expect_variant "Advice: Leave in [34] min \\| 12b 1[89]")
     set(expect_stale   "Advice: [67] min\\? old data")
     set(expect_none    "Advice: No departures")
     set(expect_far     "Advice: Leave in 7h5[34] \\| 8h5[34]")
@@ -61,7 +61,7 @@ if(BUILD_TESTING)
                     --out "${fs_root}/departures.json")
         set_tests_properties(UnaTransitSeed_${scenario} PROPERTIES FIXTURES_SETUP fs_${scenario})
         add_glance_test(${scenario} "${fs_root}" FIXTURE fs_${scenario}
-            EXPECT "Title: C3 Amiral Mouchez" "${expect_${scenario}}")
+            EXPECT "Title: 12 Riverside Park" "${expect_${scenario}}")
     endforeach()
 
     # Rider settings from the UNA app: 2 min walk, red badge, no next departure.
@@ -164,7 +164,7 @@ if(BUILD_TESTING)
         REJECT "Advice: (Leave|Next in)")
 
     set(fs_root "${CMAKE_CURRENT_BINARY_DIR}/fs-unreadable")
-    file(WRITE "${fs_root}/timetable.json" "{\"schema\":2,\"line\":\"C3\"}\n")
+    file(WRITE "${fs_root}/timetable.json" "{\"schema\":2,\"line\":\"12\"}\n")
     add_glance_test(unreadable "${fs_root}"
         EXPECT "Advice: Timetable error" REJECT "Advice: No data yet")
 

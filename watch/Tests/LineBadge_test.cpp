@@ -11,7 +11,7 @@ using namespace Transit;
 TEST(LineBadge, ParsesGtfsColors)
 {
     uint8_t c = 0;
-    ASSERT_TRUE(parseHexColor("3FA435", 6, c));  // Le Havre C3 green
+    ASSERT_TRUE(parseHexColor("3FA435", 6, c));  // a green line
     EXPECT_EQ(c, 0x1D);
     ASSERT_TRUE(parseHexColor("#ffffff", 7, c));
     EXPECT_EQ(c, 0x3F);
@@ -42,14 +42,14 @@ TEST(LineBadge, PicksReadableText)
     EXPECT_EQ(contrastingText(0x3C), kColorBlack);  // yellow
     EXPECT_EQ(contrastingText(0x0A), kColorWhite);  // teal
     EXPECT_EQ(contrastingText(0x0B), kColorWhite);  // mid blue
-    EXPECT_EQ(contrastingText(0x1D), kColorBlack);  // Le Havre green
+    EXPECT_EQ(contrastingText(0x1D), kColorBlack);  // green
 }
 
 TEST(LineBadge, MeasuresText)
 {
     EXPECT_EQ(textWidth("", TextFont::SemiBold18), 0);
-    EXPECT_EQ(textWidth("C3", TextFont::SemiBold18), 14 + 12);
-    EXPECT_EQ(textWidth("C3", TextFont::SemiBold20), 15 + 13);
+    EXPECT_EQ(textWidth("12", TextFont::SemiBold18), 12 + 12);
+    EXPECT_EQ(textWidth("12", TextFont::SemiBold20), 13 + 13);
     // Anything outside printable ASCII is drawn as '?'.
     EXPECT_EQ(textWidth("\x01", TextFont::SemiBold18), textWidth("?", TextFont::SemiBold18));
 }
@@ -60,10 +60,10 @@ TEST(LineBadge, FitsTextWithEllipsis)
     EXPECT_EQ(fitText("Gare", TextFont::SemiBold18, 200, out, sizeof(out)), textWidth("Gare", TextFont::SemiBold18));
     EXPECT_STREQ(out, "Gare");
 
-    const uint16_t w = fitText("Amiral Mouchez", TextFont::SemiBold18, 80, out, sizeof(out));
+    const uint16_t w = fitText("Riverside Park", TextFont::SemiBold18, 80, out, sizeof(out));
     EXPECT_LE(w, 80);
     EXPECT_EQ(w, textWidth(out, TextFont::SemiBold18));
-    EXPECT_EQ(std::strncmp(out, "Amiral", 6), 0);
+    EXPECT_EQ(std::strncmp(out, "River", 5), 0);
     EXPECT_EQ(std::strcmp(out + std::strlen(out) - 2, ".."), 0);
 
     // A cut never leaves a space before the dots.
@@ -78,8 +78,8 @@ TEST(LineBadge, BadgeWidthFollowsTheCode)
 {
     EXPECT_EQ(badgeWidth("1"), 12 + 2 * kBadgePadding);
     EXPECT_EQ(badgeWidth("."), kBadgeMinWidth);
-    EXPECT_EQ(badgeWidth("C3"), 26 + 2 * kBadgePadding);
-    EXPECT_GT(badgeWidth("NOCT"), badgeWidth("C3"));
+    EXPECT_EQ(badgeWidth("12"), 24 + 2 * kBadgePadding);
+    EXPECT_GT(badgeWidth("NOCT"), badgeWidth("12"));
     EXPECT_EQ(badgeWidth("WWWWWWW"), kBadgeMaxWidth);
 }
 
@@ -105,10 +105,10 @@ TEST(LineBadge, RendersRoundedCorners)
 
 TEST(LineBadge, CentresTheTitleRow)
 {
-    char text[32] = "Amiral Mouchez";
-    const TitleLayout l = layoutTitle("C3", text, sizeof(text), 20, 220);
-    EXPECT_STREQ(text, "Amiral Mouchez");
-    EXPECT_EQ(l.badgeWidth, badgeWidth("C3"));
+    char text[32] = "Riverside Park";
+    const TitleLayout l = layoutTitle("12", text, sizeof(text), 20, 220);
+    EXPECT_STREQ(text, "Riverside Park");
+    EXPECT_EQ(l.badgeWidth, badgeWidth("12"));
     EXPECT_LT(l.iconX, l.badgeX);
     EXPECT_LT(l.badgeX, l.textX);
     const int right = l.textX + l.textWidth;
@@ -136,7 +136,7 @@ TEST(LineBadge, NoBadgeWithoutALine)
 
 TEST(LineBadge, RendersSmallBadge)
 {
-    const uint16_t w = smallBadgeWidth("C3b");
+    const uint16_t w = smallBadgeWidth("12b");
     std::vector<uint8_t> px(kSmallBadgePixels, 0xAA);
     renderBadge(0x30, w, px.data(), kSmallBadgeHeight, kSmallBadgeRadius);
     EXPECT_EQ(px[0] >> 6, 0);
@@ -165,7 +165,7 @@ TEST(LineBadge, SplitsTheAdviceRow)
 TEST(LineBadge, ShrinksForAVariantBadge)
 {
     char alt[16] = "25 min";
-    AdviceLayout l = layoutAdvice("Leave in 4 min", "C3b", alt, 220);
+    AdviceLayout l = layoutAdvice("Leave in 4 min", "12b", alt, 220);
     ASSERT_TRUE(l.split);
     EXPECT_GT(l.altBadgeWidth, 0);
     EXPECT_LT(l.altBadgeX, l.altTextX);
@@ -183,7 +183,7 @@ TEST(LineBadge, DropsTheAlternativeWhenNothingFits)
 
 TEST(LineBadge, AWideCodeIsCutToFitItsBadge)
 {
-    for (const char* code : {"WWWWWWW", "Express", "12345", "C3b"}) {
+    for (const char* code : {"WWWWWWW", "Express", "12345", "12b"}) {
         char main[8], small[8];
         std::strcpy(main, code);
         std::strcpy(small, code);
@@ -192,9 +192,9 @@ TEST(LineBadge, AWideCodeIsCutToFitItsBadge)
         EXPECT_LE(textWidth(main, TextFont::SemiBold18) + 2 * kBadgePadding, kBadgeMaxWidth) << code;
         EXPECT_LE(textWidth(small, TextFont::SemiBold18) + 2 * kSmallBadgePadding, kSmallBadgeMaxWidth) << code;
     }
-    char kept[8] = "C3b";
+    char kept[8] = "12b";
     fitBadgeCode(kept, sizeof(kept), true);
-    EXPECT_STREQ(kept, "C3b");
+    EXPECT_STREQ(kept, "12b");
     char cut[8] = "Express";
     fitBadgeCode(cut, sizeof(cut), false);
     EXPECT_STREQ(cut + std::strlen(cut) - 2, "..");

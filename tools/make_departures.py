@@ -23,7 +23,7 @@ SCENARIOS = {
     # Fetched 8 minutes ago: no instruction to leave.
     "stale": {"age": 480, "departures": [(420, True), (1020, False)]},
     # Leave in 4 min; if that bus is missed, a short-turn variant 15 min later.
-    "variant": {"age": 10, "departures": [(600, True), (1500, False, "C3b")]},
+    "variant": {"age": 10, "departures": [(600, True), (1500, False, "12b")]},
     # The next bus is eight hours away: hours, not hundreds of minutes.
     "far": {"age": 10, "departures": [(8 * 3600, False), (9 * 3600, False)]},
     # No more service tonight.
@@ -65,9 +65,9 @@ def main(argv=None):
     parser.add_argument("--scenario", choices=sorted(SCENARIOS), default="wait")
     parser.add_argument("--out", help="output file (default: stdout)")
     parser.add_argument("--now", type=int, help="Unix time to use instead of the clock")
-    parser.add_argument("--line", default="C3")
-    parser.add_argument("--stop", default="Palais de Justice")
-    parser.add_argument("--direction", default="Amiral Mouchez")
+    parser.add_argument("--line", default="12")
+    parser.add_argument("--stop", default="Town Hall")
+    parser.add_argument("--direction", default="Riverside Park")
     parser.add_argument("--mode", choices=["bus", "tram", "metro", "train", "ferry"],
                         help="vehicle shown by the icon (default: bus)")
     parser.add_argument("--line-color", help='badge colour as GTFS route_color, e.g. "3FA435"')

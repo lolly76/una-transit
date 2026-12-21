@@ -22,7 +22,7 @@ std::string fold(const std::string& s, size_t size = 64)
 
 TEST(AsciiFold, KeepsAscii)
 {
-    EXPECT_EQ(fold("C3 Amiral Mouchez"), "C3 Amiral Mouchez");
+    EXPECT_EQ(fold("12 Riverside Park"), "12 Riverside Park");
     EXPECT_EQ(fold(""), "");
 }
 

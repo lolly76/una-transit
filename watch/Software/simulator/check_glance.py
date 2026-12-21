@@ -4,7 +4,7 @@
     check_glance.py --expect REGEX [--expect REGEX ...] [--reject REGEX ...] -- COMMAND [ARGS ...]
 
 Every --expect must match the output and no --reject may. The glance logs its
-title and instruction each time they change ("Title: C3 Amiral Mouchez",
+title and instruction each time they change ("Title: 12 Riverside Park",
 "Advice: Leave in 4 min | 16 min"), so a scenario can check what is on screen.
 """
 import argparse

@@ -36,16 +36,16 @@ board.
 {
   "schema": 1,
   "generatedAt": 1766300000,
-  "line": "C3",
+  "line": "12",
   "mode": "bus",
   "lineColor": "3FA435",
-  "stop": "Palais de Justice",
-  "direction": "Amiral Mouchez",
+  "stop": "Town Hall",
+  "direction": "Riverside Park",
   "walkSec": 300,
   "bufferSec": 60,
   "departures": [
     { "at": 1766300420, "live": true },
-    { "at": 1766300900, "live": false, "line": "C3b" }
+    { "at": 1766300900, "live": false, "line": "12b" }
   ]
 }
 ```
@@ -54,7 +54,7 @@ board.
 |---|---|---|---|
 | `schema` | int | yes | Always `1`. The watch rejects any other value. |
 | `generatedAt` | int | yes | When the data was obtained from its source, in Unix seconds (UTC). The watch measures data age from this value, not from when the file arrived. |
-| `line` | string | yes | Line short name, as supplied by the operator (`C3`). Up to 7 bytes. |
+| `line` | string | yes | Line short name, as supplied by the operator (`12`). Up to 7 bytes. |
 | `mode` | string | no | Vehicle, for the icon: `bus`, `tram`, `metro`, `train` or `ferry`, lower case. Any other value shows the bus. Default `bus`. |
 | `lineColor` | string | no | Badge colour as six hex digits, like GTFS `route_color` (`3FA435`); a leading `#` is accepted. Default teal. |
 | `lineTextColor` | string | no | Colour of the line code on the badge, same format, like GTFS `route_text_color`. Default black or white, whichever reads better on `lineColor`. |
@@ -65,7 +65,7 @@ board.
 | `departures` | array | yes | Upcoming departures, in any order. An empty array means no service. The watch keeps the four earliest that are later than `generatedAt`. |
 | `departures[].at` | int | yes | Departure time at the stop, in Unix seconds (UTC). |
 | `departures[].live` | bool | no | `true` for a real-time prediction, `false` for a scheduled time. Default `false`. |
-| `departures[].line` | string | no | Line of this departure when it differs from `line`: a variant (`C3b`) or another line serving the same stop and direction. Up to 7 bytes. Default `line`. |
+| `departures[].line` | string | no | Line of this departure when it differs from `line`: a variant (`12b`) or another line serving the same stop and direction. Up to 7 bytes. Default `line`. |
 | `departures[].lineColor` | string | no | Badge colour for that line, same format as `lineColor`. Default `lineColor` when the departure is on `line`, else teal. |
 
 Strings longer than the limit are cut at a UTF-8 character boundary. The glance fonts
@@ -99,7 +99,7 @@ When the rider might miss the advised departure, the glance also shows the one a
 the right of the instruction and after a thin separator: `Leave in 3 min | 15 min`. The second
 number means the same as the first: when to leave for that departure, or, in the "Too late"
 state, when it departs. If that departure is on another line or a variant, its code is shown
-on a small badge (`Leave in 3 min | [C3b] 18`). The instruction gets a smaller font to make
+on a small badge (`Leave in 3 min | [12b] 18`). The instruction gets a smaller font to make
 room; when even that does not fit, only the instruction is shown. The badge in the title row
 shows the line of the advised departure.
 

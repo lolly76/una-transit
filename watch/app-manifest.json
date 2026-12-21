@@ -10,7 +10,7 @@
   "minKernelVersion": "1.4.0",
   "requiredHardware": [],
   "description": "Shows when to leave for your next bus, tram or train, and the departure after it. Set your walking time and line colour in the UNA app.",
-  "id": "29F6F60C87A97779",
+  "id": "6D103B399525D86E",
   "supportsLaps": false,
   "supportsDistance": false,
   "supportsTrack": false,
