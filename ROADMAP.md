@@ -24,11 +24,61 @@ The local audit covered [75e0b13](https://github.com/lolly76/una-transit/commit/
 
 ### Before public release
 
-- [ ] Resolve and retest wrong-direction advice after a corrupt return file [#50](https://github.com/lolly76/una-transit/issues/50), the hidden direction during renewal warnings [#51](https://github.com/lolly76/una-transit/issues/51), and the loss of walking time on malformed input [#52](https://github.com/lolly76/una-transit/issues/52). Review the other open defects before approving a release.
+- [ ] Resolve and retest wrong-direction advice after a corrupt return file [#50](https://github.com/lolly76/una-transit/issues/50), the hidden direction during renewal warnings [#51](https://github.com/lolly76/una-transit/issues/51), and the loss of walking time on malformed input [#52](https://github.com/lolly76/una-transit/issues/52). Work through the other open defects in the order of the [fix plan](#fix-plan).
 - [ ] Install the build on a physical UNA Watch. Check the display, USB and BLE file transfers, reconnection, battery use and stability over several days. Investigate SDK and linker warnings during hardware validation.
 - [ ] Verify installation and settings through the official UNA app on both Android and iOS.
 - [ ] Run the ten-trip pilot in milestone 4 and record the results. The target is a correct direction and scheduled time on at least nine trips.
 - [ ] Complete the [store release checks](docs/release.md) with the store-issued app ID and test the exact candidate package.
+
+### Fix plan
+
+40 defects and improvements were open on 21 December 2026. They are fixed in the batches below, top to bottom, and in the order listed inside a batch.
+
+| Batch | What is at stake | Issues, in order | Gate |
+|---|---|---|---|
+| 0. Test harness | Make the simulator tests check the text shown, and add the missing scenario, so later fixes can be tested on screen. | [#37](https://github.com/lolly76/una-transit/issues/37), [#31](https://github.com/lolly76/una-transit/issues/31) | First |
+| 1. Wrong instruction on the watch | The glance can tell the rider to leave at the wrong time or for the wrong direction. | [#50](https://github.com/lolly76/una-transit/issues/50), [#52](https://github.com/lolly76/una-transit/issues/52), [#51](https://github.com/lolly76/una-transit/issues/51), [#9](https://github.com/lolly76/una-transit/issues/9), [#35](https://github.com/lolly76/una-transit/issues/35), [#8](https://github.com/lolly76/una-transit/issues/8), [#45](https://github.com/lolly76/una-transit/issues/45), [#12](https://github.com/lolly76/una-transit/issues/12) | Blocks hardware pilot |
+| 2. Wrong or incomplete timetable | The tool writes a timetable that looks valid but has missing, extra or unusable departures. | [#40](https://github.com/lolly76/una-transit/issues/40), [#41](https://github.com/lolly76/una-transit/issues/41), [#19](https://github.com/lolly76/una-transit/issues/19), [#22](https://github.com/lolly76/una-transit/issues/22), [#17](https://github.com/lolly76/una-transit/issues/17), [#42](https://github.com/lolly76/una-transit/issues/42), [#24](https://github.com/lolly76/una-transit/issues/24), [#27](https://github.com/lolly76/una-transit/issues/27), [#34](https://github.com/lolly76/una-transit/issues/34), [#43](https://github.com/lolly76/una-transit/issues/43) | Blocks hardware pilot |
+| 3. Feed and input handling | The tool refuses a usable feed, or fails with a misleading message. | [#18](https://github.com/lolly76/una-transit/issues/18), [#21](https://github.com/lolly76/una-transit/issues/21), [#23](https://github.com/lolly76/una-transit/issues/23), [#20](https://github.com/lolly76/una-transit/issues/20), [#46](https://github.com/lolly76/una-transit/issues/46), [#26](https://github.com/lolly76/una-transit/issues/26), [#13](https://github.com/lolly76/una-transit/issues/13), [#25](https://github.com/lolly76/una-transit/issues/25) | Blocks second-city test (milestone 7) |
+| 4. Display | The glance is correct but hard to read or unclear. | [#28](https://github.com/lolly76/una-transit/issues/28), [#44](https://github.com/lolly76/una-transit/issues/44), [#11](https://github.com/lolly76/una-transit/issues/11), [#29](https://github.com/lolly76/una-transit/issues/29), [#30](https://github.com/lolly76/una-transit/issues/30), [#15](https://github.com/lolly76/una-transit/issues/15), [#48](https://github.com/lolly76/una-transit/issues/48), [#47](https://github.com/lolly76/una-transit/issues/47), [#16](https://github.com/lolly76/una-transit/issues/16) | Blocks public release |
+| 5. Release tooling and efficiency | Release script, remaining documentation and battery use. | [#33](https://github.com/lolly76/una-transit/issues/33), [#32](https://github.com/lolly76/una-transit/issues/32), [#14](https://github.com/lolly76/una-transit/issues/14) | Blocks public release |
+
+Decisions to take before the fix is written:
+
+- [#8](https://github.com/lolly76/una-transit/issues/8): follow the GTFS definition (noon minus 12 h) or wall-clock times, in the tool or on the watch. Check how LiA encodes its night buses on clock-change days first.
+- [#35](https://github.com/lolly76/una-transit/issues/35): how far ahead of the watch's clock a live file may be dated and still count as fresh.
+- [#40](https://github.com/lolly76/una-transit/issues/40): leave request-only departures out with a warning, or show them with their condition.
+- [#42](https://github.com/lolly76/una-transit/issues/42): the range of service-day times both the tool and the watch support.
+- [#30](https://github.com/lolly76/una-transit/issues/30), [#15](https://github.com/lolly76/una-transit/issues/15) and [#48](https://github.com/lolly76/una-transit/issues/48): one design for a departure that is hours or days away, since all three change the same line of text.
+
+Already partly done: [#32](https://github.com/lolly76/una-transit/issues/32). The release guide and the READMEs were rewritten on 21 December; step 5 of the release guide, the table in `watch/README.md` and the comment at the top of `Service.hpp` remain.
+
+#### Workflow for one fix
+
+The project uses no GitHub-hosted runners: every check runs on the developer's computer, and its result is pasted into the pull request.
+
+1. **Pick** the next issue of the plan. One issue is one branch and one pull request. Group two issues only when they change the same function, and say so in the pull request.
+2. **Reproduce** it with a test that fails: a unit test in `watch/Tests` or `tools/tests`, or a simulator scenario when the defect is what the glance shows. Use the reproduction and the acceptance criteria written in the issue.
+3. **Fix** it with the smallest change that makes the test pass. When a file format or a limit changes, change the tool, the watch and the page in `docs/` together.
+4. **Check locally**, from the repository root with `UNA_SDK` set:
+
+   ```bash
+   python3 -m unittest discover tools/tests
+   ```
+
+   ```bash
+   cmake -S watch/Tests -B build/watch-tests -DCMAKE_BUILD_TYPE=Debug && cmake --build build/watch-tests && ctest --test-dir build/watch-tests --output-on-failure
+   ```
+
+   ```bash
+   cmake -S watch/Software/simulator -B build/watch-sim && cmake --build build/watch-sim && ctest --test-dir build/watch-sim --output-on-failure
+   ```
+
+   After a change to the settings or the manifest, also run the check in [docs/settings.md](docs/settings.md). After a change to what the glance shows, look at the screenshots in `build/watch-sim/glance-*.bmp`.
+5. **Open the pull request** with `Fixes #N`, the test added and the output of the checks. The issue closes when it is merged.
+6. **At the end of a batch**, rerun the timetable comparison against the LiA and Twisto feeds, update the table in [Validation status](#validation-status), and tick the gate. Batches 1 and 2 must be closed before the ten-trip pilot; all of them before a public release.
+
+A fix that can only be confirmed on a watch (display, transfers, battery) stays open with the label `help wanted` until it has been checked on hardware.
 
 ## 1. Watch view and departure logic
 
