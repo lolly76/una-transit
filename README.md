@@ -19,3 +19,7 @@ The watch glance, the rider's settings in the UNA app and scheduled departures f
 See the [project roadmap](ROADMAP.md) for milestones, pilot criteria, and technical references.
 
 Use English for project documentation, issue and pull request titles and descriptions, and new commit messages. Keep official transit line and stop names as supplied by the operator.
+
+## Licence
+
+UNA Transit is released under the [MIT licence](LICENSE). The UNA SDK it is built with, and the operators' timetable data, have their own terms.
