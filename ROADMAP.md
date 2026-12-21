@@ -35,7 +35,8 @@
 
 ## 4. Home or work direction without a phone
 
-- Choose the direction from the time of day by default: outbound in the morning, return in the afternoon, with the switch time in the settings. Let the rider switch direction on the watch.
+- Done: the glance follows `timetable.json` in the morning and `timetable-return.json` from a time the rider sets in the UNA app (12:00 by default), or the other way round. `make_timetable.py --return-out` writes the way back. See [docs/timetable-file.md](docs/timetable-file.md).
+- Switching the direction on the watch itself is not possible yet: a glance receives no button presses (SDK service lifecycle). Ask UNA whether a glance could get one, for example a long press, or check whether a small companion watch app (a utility) could write the choice for the glance to read.
 - Evaluate an optional GPS fix on the watch to tell home from work, and measure its battery cost before keeping it.
 - Pilot ten trips, five in each direction. Record the direction shown, whether it was right, and how often the rider had to switch it.
 - The personal-use version is ready when nine of ten trips show the right direction and a correct scheduled time.

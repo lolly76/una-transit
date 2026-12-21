@@ -79,6 +79,37 @@ if(BUILD_TESTING)
             ENVIRONMENT "SDL_VIDEODRIVER=dummy" TIMEOUT 15)
     endforeach()
 
+    # Way out and way back. The switch time is midnight, so the way back shows
+    # all day; swapped, the way out does.
+    foreach(leg back swapped)
+        set(fs_root "${CMAKE_CURRENT_BINARY_DIR}/fs-legs-${leg}")
+        if(leg STREQUAL "back")
+            set(swap false)
+            set(pass "Timetable: [0-9]+ bytes from timetable-return.json")
+            set(fail "Ignoring timetable")
+        else()
+            set(swap true)
+            set(pass "Timetable: [0-9]+ bytes from timetable.json")
+            set(fail "Ignoring timetable|from timetable-return.json")
+        endif()
+        file(WRITE "${fs_root}/app_config.json"
+             "{\"schema\":1,\"values\":{\"returnFrom\":\"00:00\",\"swapLegs\":${swap}}}\n")
+        add_test(NAME UnaTransitSeed_legs_${leg}
+            COMMAND ${Python3_EXECUTABLE} ${MAKE_TIMETABLE} "${CMAKE_CURRENT_BINARY_DIR}/mini-gtfs"
+                    --line T1 --line T1b --from Gare --to Plage --days 30
+                    --out "${fs_root}/timetable.json" --return-out "${fs_root}/timetable-return.json")
+        set_tests_properties(UnaTransitSeed_legs_${leg} PROPERTIES
+            FIXTURES_REQUIRED gtfs FIXTURES_SETUP fs_legs_${leg})
+        add_test(NAME UnaTransitGlance_legs_${leg}
+            COMMAND UnaTransitSimulator --duration-ms 2500 --fs-root "${fs_root}"
+                    --screenshot "${CMAKE_CURRENT_BINARY_DIR}/glance-legs-${leg}.bmp")
+        set_tests_properties(UnaTransitGlance_legs_${leg} PROPERTIES
+            FIXTURES_REQUIRED fs_legs_${leg}
+            PASS_REGULAR_EXPRESSION "${pass}"
+            FAIL_REGULAR_EXPRESSION "${fail}"
+            ENVIRONMENT "SDL_VIDEODRIVER=dummy" TIMEOUT 15)
+    endforeach()
+
     # No file at all.
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fs-empty")
     add_test(NAME UnaTransitGlance_nodata

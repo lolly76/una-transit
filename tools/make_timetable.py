@@ -302,6 +302,9 @@ def main(argv=None):
     parser.add_argument("--start", help="first day, YYYY-MM-DD (default: today)")
     parser.add_argument("--days", type=int, default=60, help="days to cover (default: 60)")
     parser.add_argument("--out", help="output file (default: stdout)")
+    parser.add_argument("--return-out", metavar="FILE",
+                        help="also write the way back, boarding at the --to stop towards the "
+                             "--from stop (copy it to the watch as timetable-return.json)")
     args = parser.parse_args(argv)
 
     feed = Feed(args.gtfs)
@@ -314,18 +317,30 @@ def main(argv=None):
     if not 1 <= args.days <= 366:
         parser.error("--days must be between 1 and 366")
 
+    if args.return_out and not args.out:
+        parser.error("--return-out needs --out")
+
     start = dt.date.fromisoformat(args.start) if args.start else dt.date.today()
     table = build(feed, args.line, args.origin, args.dest, start, args.days,
                   args.direction, args.line_color, args.mode)
+    write_table(table, args.out)
+    if args.return_out:
+        back = build(feed, args.line, args.dest, args.origin, start, args.days,
+                     None, args.line_color, args.mode)
+        write_table(back, args.return_out)
+    return 0
+
+
+def write_table(table, out):
     text = json.dumps(table, ensure_ascii=False, separators=(",", ":")) + "\n"
     size = len(text.encode("utf-8"))
     if size > MAX_FILE_BYTES:
         raise SystemExit(f"The timetable takes {size} bytes; the watch reads up to "
                          f"{MAX_FILE_BYTES}. Use fewer --days.")
 
-    if args.out:
-        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
-        with open(args.out, "w", encoding="utf-8") as f:
+    if out:
+        os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+        with open(out, "w", encoding="utf-8") as f:
             f.write(text)
     else:
         sys.stdout.write(text)
@@ -335,8 +350,6 @@ def main(argv=None):
     print(f"{table['line']} {table['stop']} -> {table['direction']}: {len(table['days'])} days from "
           f"{first}, {len(per_day)} day types, {min(per_day)}-{max(per_day)} departures a day, "
           f"{size} bytes", file=sys.stderr)
-    return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

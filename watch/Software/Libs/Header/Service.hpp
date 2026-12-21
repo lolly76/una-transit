@@ -28,6 +28,9 @@ private:
     void onGlanceTick();
     void loadSettings();
     void loadTimetable();
+    bool loadLeg(Transit::Leg leg);
+    void loadAnyLeg();
+    bool timetableBoardAt(int64_t now, Transit::Board& board, Transit::TimetableInfo& info);
     void reloadBoard();
     bool readLiveBoard();
     void refresh();
@@ -70,6 +73,8 @@ private:
     Transit::Board mLiveBoard;     // last good departures file
     bool           mHasLiveBoard;
     size_t         mTimetableSize; // bytes in the timetable buffer, 0 when none
+    Transit::Leg   mTimetableLeg;  // which file is in the buffer
+    bool           mHasLegFile[2]; // timetable.json, timetable-return.json readable
     int32_t        mTimetableDaysLeft;
     uint32_t       mTicks;
 

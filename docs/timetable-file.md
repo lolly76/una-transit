@@ -31,19 +31,35 @@ Windows, if it reports an unknown time zone, run `pip install tzdata` once.
    the rider's colour in the UNA app still wins. `--direction Home` replaces the direction
    shown, which is the `--to` stop by default.
 
+4. For the way back, add `--return-out timetable-return.json`. It writes a second file that
+   boards at the `--to` stop towards the `--from` stop, with the same lines and days. Check
+   with `--find-stop` that the stop on the other side of the road has the same name; if not,
+   run the tool a second time with the names swapped.
+
 The tool prints the days covered, the number of departures a day and the file size. The watch
 reads up to 16 KiB; a typical city line takes 2 to 3 KiB for 60 days.
 
 ## Put it on the watch
 
 Connect the watch by USB: it mounts as a drive (`UNA WATCH`) on Windows, macOS and Linux.
-Copy `timetable.json` into the app's folder, `Apps/<folder>/`, next to the `Transit_*.uapp`
+Copy `timetable.json`, and `timetable-return.json` if you made one, into the app's folder, `Apps/<folder>/`, next to the `Transit_*.uapp`
 file. An app installed from the UNA store is in `Apps/<its app ID>/`. Leave the other files in
 the folder alone, eject the drive, then unplug. The glance reads the timetable each time it
 opens; no restart is needed for a new timetable.
 
 Make a new timetable before it runs out. Three days before, the glance shows
 `Update in 3d` in place of the direction; after the last day it shows `Timetable expired`.
+
+## Way out and way back
+
+With both files on the watch, the glance follows `timetable.json` from midnight and
+`timetable-return.json` from 12:00, local time. The rider sets that time, or swaps the two,
+in the UNA app ([settings](settings.md)). The direction on the glance says which way it is
+showing. With only one of the files, the glance shows it all day.
+
+The glance has no buttons, so the direction cannot be switched on the watch itself: the
+watch's system gives a glance no button presses. A rider who goes home earlier one day sees
+the way out until the switch time, unless they change it in the UNA app.
 
 ## Which data the glance uses
 

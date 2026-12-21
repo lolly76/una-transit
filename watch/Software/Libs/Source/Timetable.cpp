@@ -253,6 +253,7 @@ TimetableResult timetableBoard(const char* data, size_t len, int64_t now, Board&
         info->firstDay = firstDay;
         info->lastDay = lastDay;
         info->daysLeft = static_cast<int32_t>(lastDay - today);
+        info->utcOffset = offsetAt(offsets, offsetCount, now);
     }
     out = board;
     return TimetableResult::Ok;

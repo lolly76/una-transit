@@ -14,6 +14,8 @@ const AppConfig::Field kConfigFields[] = {
     AppConfig::intField("staleMinutes", 2, 1, 60),
     AppConfig::stringField("lineColor", "", 0, 7),
     AppConfig::boolField("showNext", true),
+    AppConfig::stringField("returnFrom", "12:00", 5, 5),
+    AppConfig::boolField("swapLegs", false),
 };
 
 const size_t kConfigFieldCount = sizeof(kConfigFields) / sizeof(kConfigFields[0]);

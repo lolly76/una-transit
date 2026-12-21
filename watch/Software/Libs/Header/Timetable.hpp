@@ -15,7 +15,8 @@ namespace Transit
 
 constexpr int32_t     kTimetableSchema    = 1;
 constexpr size_t      kMaxTimetableSize   = 16 * 1024;
-constexpr const char* kTimetableFile      = "timetable.json";
+constexpr const char* kTimetableFile      = "timetable.json";         // the way out
+constexpr const char* kReturnTimetableFile = "timetable-return.json";  // the way back
 constexpr size_t      kMaxUtcOffsets      = 16;
 constexpr size_t      kMaxTimetableLines  = 8;
 constexpr int32_t     kTimetableWarnDays  = 3;   // days left when the glance asks for a new one
@@ -32,6 +33,7 @@ struct TimetableInfo {
     int64_t firstDay;   // days since 1970-01-01
     int64_t lastDay;
     int32_t daysLeft;   // after today; negative once expired
+    int32_t utcOffset;  // local time at now, seconds east of UTC
 };
 
 /// Fill @p out with the next departures after @p now (Unix seconds, UTC), all

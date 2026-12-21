@@ -72,6 +72,24 @@
       "label": "Show the next departure",
       "description": "Also show when to leave for the departure after the advised one, in case you miss it.",
       "default": true
+    },
+    {
+      "id": "returnFrom",
+      "type": "string",
+      "label": "Way back from",
+      "description": "Time of day, as HH:MM on a 24-hour clock, from which the watch shows the way back (timetable-return.json) instead of the way out (timetable.json).",
+      "default": "12:00",
+      "minLength": 5,
+      "maxLength": 5,
+      "pattern": "([01][0-9]|2[0-3]):[0-5][0-9]",
+      "validationMessage": "A time such as 16:30."
+    },
+    {
+      "id": "swapLegs",
+      "type": "bool",
+      "label": "Swap the way out and back",
+      "description": "Show the way back in the morning and the way out from the time above, for example when working nights.",
+      "default": false
     }
   ]
 }

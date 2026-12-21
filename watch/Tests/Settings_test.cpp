@@ -91,3 +91,41 @@ TEST(Settings, TimetableAlwaysTakesTheRiderTimes)
     EXPECT_EQ(b.walkSec, 300);
     EXPECT_EQ(b.bufferSec, 60);
 }
+
+TEST(Settings, ReadsTheSwitchTime)
+{
+    int32_t minutes = -1;
+    ASSERT_TRUE(parseClock("16:30", minutes));
+    EXPECT_EQ(minutes, 16 * 60 + 30);
+    ASSERT_TRUE(parseClock("00:00", minutes));
+    EXPECT_EQ(minutes, 0);
+    ASSERT_TRUE(parseClock("23:59", minutes));
+    EXPECT_EQ(minutes, 23 * 60 + 59);
+    for (const char* text : {"", "9:30", "24:00", "12:60", "12-30", "12:300", "ab:cd"}) {
+        EXPECT_FALSE(parseClock(text, minutes)) << text;
+    }
+    EXPECT_FALSE(parseClock(nullptr, minutes));
+}
+
+TEST(Settings, WayOutInTheMorningWayBackFromTheSwitchTime)
+{
+    Settings s = defaultSettings();
+    ASSERT_TRUE(parseClock("16:30", s.returnFrom));
+    // 2026-12-21 00:00 UTC; Paris is one hour ahead in winter.
+    const int64_t midnightUtc = 1797811200;
+    const int32_t paris = 3600;
+    EXPECT_EQ(legAt(s, midnightUtc + 7 * 3600, paris), Leg::Outbound);             // 08:00
+    EXPECT_EQ(legAt(s, midnightUtc + 15 * 3600 + 1799, paris), Leg::Outbound);     // 16:29:59
+    EXPECT_EQ(legAt(s, midnightUtc + 15 * 3600 + 1800, paris), Leg::Return);       // 16:30
+    EXPECT_EQ(legAt(s, midnightUtc + 22 * 3600 + 3599, paris), Leg::Return);       // 23:59:59
+    EXPECT_EQ(legAt(s, midnightUtc + 23 * 3600, paris), Leg::Outbound);            // 00:00 next day
+    // The local time, not UTC, decides: 16:00 UTC is 17:00 in Paris.
+    EXPECT_EQ(legAt(s, midnightUtc + 16 * 3600, 0), Leg::Outbound);
+    EXPECT_EQ(legAt(s, midnightUtc + 16 * 3600, paris), Leg::Return);
+    // West of UTC.
+    EXPECT_EQ(legAt(s, midnightUtc + 3600, -5 * 3600), Leg::Return);               // 20:00 the day before
+
+    s.swapLegs = true;
+    EXPECT_EQ(legAt(s, midnightUtc + 7 * 3600, paris), Leg::Return);
+    EXPECT_EQ(legAt(s, midnightUtc + 20 * 3600, paris), Leg::Outbound);
+}

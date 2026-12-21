@@ -54,6 +54,22 @@ static_assert(MODE_BUS_WIDTH == MODE_TRAM_WIDTH && MODE_BUS_WIDTH == MODE_METRO_
 // are worked out from it every few seconds.
 char sTimetable[Transit::kMaxTimetableSize];
 
+const char* legFile(Transit::Leg leg)
+{
+    return leg == Transit::Leg::Return ? Transit::kReturnTimetableFile : Transit::kTimetableFile;
+}
+
+size_t legIndex(Transit::Leg leg)
+{
+    return leg == Transit::Leg::Return ? 1 : 0;
+}
+
+bool fileExists(const SDK::Kernel& kernel, const char* name)
+{
+    auto file = kernel.fs.file(name);
+    return file && file->exist();
+}
+
 // Read a whole file into @p buffer. False if it is missing, too large or unreadable.
 bool readFile(const SDK::Kernel& kernel, const char* name, char* buffer, size_t capacity, size_t& size)
 {
@@ -93,6 +109,8 @@ Service::Service(SDK::Kernel& kernel)
     , mLiveBoard{}
     , mHasLiveBoard(false)
     , mTimetableSize(0)
+    , mTimetableLeg(Transit::Leg::Outbound)
+    , mHasLegFile{false, false}
     , mTimetableDaysLeft(0)
     , mTicks(0)
     , mBadgePixels{}
@@ -252,21 +270,75 @@ void Service::loadSettings()
     s.staleMinutes = config.getInt(Transit::kStaleMinutesId);
     config.getString(Transit::kLineColorId, s.lineColor, sizeof(s.lineColor));
     s.showNext = config.getBool(Transit::kShowNextId);
+    char clock[Transit::kClockTextSize] = "";
+    config.getString(Transit::kReturnFromId, clock, sizeof(clock));
+    if (!Transit::parseClock(clock, s.returnFrom)) {
+        s.returnFrom = Transit::kDefaultReturnFrom;
+    }
+    s.swapLegs = config.getBool(Transit::kSwapLegsId);
     mSettings = s;
-    LOG_INFO("Settings %s: walk %d, margin %d, old after %d min\n",
+    LOG_INFO("Settings %s: walk %d, margin %d, old after %d min, way back from %02d:%02d%s\n",
              config.isLoaded() ? "loaded" : "default",
              static_cast<int>(mSettings.walkMinutes), static_cast<int>(mSettings.bufferMinutes),
-             static_cast<int>(mSettings.staleMinutes));
+             static_cast<int>(mSettings.staleMinutes), static_cast<int>(mSettings.returnFrom / 60),
+             static_cast<int>(mSettings.returnFrom % 60), mSettings.swapLegs ? ", swapped" : "");
 }
 
 void Service::loadTimetable()
 {
+    mHasLegFile[0] = fileExists(mKernel, Transit::kTimetableFile);
+    mHasLegFile[1] = fileExists(mKernel, Transit::kReturnTimetableFile);
+    loadAnyLeg();
+}
+
+bool Service::loadLeg(Transit::Leg leg)
+{
     size_t size = 0;
-    mTimetableSize = readFile(mKernel, Transit::kTimetableFile, sTimetable, sizeof(sTimetable), size)
-                         ? size : 0;
-    if (mTimetableSize > 0) {
-        LOG_INFO("Timetable: %u bytes\n", static_cast<unsigned>(mTimetableSize));
+    if (readFile(mKernel, legFile(leg), sTimetable, sizeof(sTimetable), size) && size > 0) {
+        mTimetableSize = size;
+        mTimetableLeg = leg;
+        LOG_INFO("Timetable: %u bytes from %s\n", static_cast<unsigned>(size), legFile(leg));
+        return true;
     }
+    mHasLegFile[legIndex(leg)] = false;
+    mTimetableSize = 0;
+    return false;
+}
+
+void Service::loadAnyLeg()
+{
+    // Either file will do until the local time is known from it.
+    if (mHasLegFile[0] && loadLeg(Transit::Leg::Outbound)) {
+        return;
+    }
+    if (mHasLegFile[1]) {
+        loadLeg(Transit::Leg::Return);
+    }
+}
+
+bool Service::timetableBoardAt(int64_t now, Transit::Board& board, Transit::TimetableInfo& info)
+{
+    // A switch to the other file, then possibly a broken file to fall back from.
+    for (int attempt = 0; attempt < 3 && mTimetableSize > 0; ++attempt) {
+        board = Transit::Board{};
+        const Transit::TimetableResult result =
+            Transit::timetableBoard(sTimetable, mTimetableSize, now, board, &info);
+        if (result != Transit::TimetableResult::Ok) {
+            LOG_WARNING("Ignoring %s: error %d\n", legFile(mTimetableLeg), static_cast<int>(result));
+            mHasLegFile[legIndex(mTimetableLeg)] = false;  // do not parse it every few seconds
+            mTimetableSize = 0;
+            loadAnyLeg();
+            continue;
+        }
+        const Transit::Leg wanted = Transit::legAt(mSettings, now, info.utcOffset);
+        if (wanted == mTimetableLeg || !mHasLegFile[legIndex(wanted)]) {
+            return true;  // with a single file, it is shown all day
+        }
+        if (!loadLeg(wanted)) {
+            loadAnyLeg();
+        }
+    }
+    return false;
 }
 
 bool Service::readLiveBoard()
@@ -300,9 +372,7 @@ void Service::reloadBoard()
     if (!liveFresh && mTimetableSize > 0) {
         Transit::Board board{};
         Transit::TimetableInfo info{};
-        const Transit::TimetableResult result =
-            Transit::timetableBoard(sTimetable, mTimetableSize, now, board, &info);
-        if (result == Transit::TimetableResult::Ok) {
+        if (timetableBoardAt(now, board, info)) {
             Transit::applySettings(mSettings, board, true);
             mBoard = board;
             mHasBoard = true;
@@ -310,8 +380,6 @@ void Service::reloadBoard()
             mTimetableDaysLeft = info.daysLeft;
             return;
         }
-        LOG_WARNING("Ignoring %s: error %d\n", Transit::kTimetableFile, static_cast<int>(result));
-        mTimetableSize = 0;  // do not parse a broken file every few seconds
     }
     if (mHasLiveBoard) {
         mBoard = mLiveBoard;

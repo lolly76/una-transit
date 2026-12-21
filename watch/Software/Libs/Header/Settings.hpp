@@ -19,8 +19,16 @@ constexpr const char* kBufferMinutesId = "bufferMinutes";
 constexpr const char* kStaleMinutesId  = "staleMinutes";
 constexpr const char* kLineColorId     = "lineColor";
 constexpr const char* kShowNextId      = "showNext";
+constexpr const char* kReturnFromId    = "returnFrom";
+constexpr const char* kSwapLegsId      = "swapLegs";
 
 constexpr size_t kColorTextSize = 8;  // "#RRGGBB" + NUL
+constexpr size_t kClockTextSize = 6;  // "HH:MM" + NUL
+constexpr int32_t kDefaultReturnFrom = 12 * 60;  // minutes after midnight
+
+// Which timetable the glance follows: the way out (timetable.json) or the
+// way back (timetable-return.json).
+enum class Leg : uint8_t { Outbound, Return };
 
 struct Settings {
     bool    hasWalk;        // the rider set a walking time
@@ -30,6 +38,8 @@ struct Settings {
     int32_t staleMinutes;
     char    lineColor[kColorTextSize];  // "" keeps the network's colour
     bool    showNext;
+    int32_t returnFrom;     // local time, minutes after midnight, when the way back starts
+    bool    swapLegs;       // way back in the morning, way out in the afternoon
 };
 
 /// Settings when the rider has set nothing: the departures file decides.
@@ -41,6 +51,14 @@ Settings defaultSettings();
 /// no walking time, so with @p fromTimetable the settings (or their defaults)
 /// always apply.
 void applySettings(const Settings& settings, Board& board, bool fromTimetable = false);
+
+/// Minutes after midnight for "HH:MM" (24-hour clock), or false if invalid.
+bool parseClock(const char* text, int32_t& minutes);
+
+/// The leg to show at @p now (Unix seconds) where the local time is
+/// @p utcOffset seconds east of UTC: the way out from midnight, the way back
+/// from settings.returnFrom, or the other way round with settings.swapLegs.
+Leg legAt(const Settings& settings, int64_t now, int32_t utcOffset);
 
 /// Seconds after which data counts as old.
 int64_t staleAfterSec(const Settings& settings);

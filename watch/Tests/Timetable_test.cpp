@@ -53,6 +53,7 @@ TEST(Timetable, NextDeparturesInLocalTime)
     EXPECT_TRUE(b.hasLineColor);
     EXPECT_FALSE(b.expired);
     EXPECT_EQ(info.daysLeft, 3);
+    EXPECT_EQ(info.utcOffset, 3600);  // winter time in Paris
     ASSERT_EQ(b.count, 4u);
     EXPECT_EQ(b.departures[0].at, kEightParis);
     EXPECT_FALSE(b.departures[0].live);

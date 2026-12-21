@@ -74,6 +74,6 @@ It builds, but has not run on a watch yet. To publish it on the UNA store, follo
 [docs/release.md](../docs/release.md). `APP_ID` is a development id until the store issues
 the real one.
 
-Until the watch computes departures from a timetable, a departures file can be copied to
-the app's folder over USB, or pushed to
+Timetables (`timetable.json`, and `timetable-return.json` for the way back) and departures
+files are copied to the app's folder over USB. A departures file can also be pushed to
 `/Apps/<AppDir>/departures.json` with any client of the UNA BLE File Transfer Service.

@@ -13,6 +13,8 @@ contract is the SDK's [App Configuration Fields](https://github.com/UNAWatch/una
 | `staleMinutes` | Old data after | int | 2 | 1 to 60 min | Data older than this is marked old and gives no instruction to leave. |
 | `lineColor` | Line colour | string | empty | six hex digits, optional `#` | Colour of the badge for the board's line. Empty keeps the network's colour; variants with their own colour keep it. |
 | `showNext` | Show the next departure | bool | true | | Shows the departure after the advised one. |
+| `returnFrom` | Way back from | string | 12:00 | HH:MM, 24-hour clock | Local time from which the glance follows `timetable-return.json` instead of `timetable.json`, until midnight. |
+| `swapLegs` | Swap the way out and back | bool | false | | The way back in the morning and the way out from `returnFrom`, for example when working nights. |
 
 A walking time or margin the rider has not touched is absent from the file, so the value in
 the departures file still applies. The other fields fall back to the defaults above. A

@@ -1,5 +1,7 @@
 """Tests for tools/make_timetable.py.  Run: python3 -m unittest discover tools/tests"""
+import contextlib
 import datetime as dt
+import io
 import json
 import os
 import sys
@@ -129,6 +131,27 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(len(table["patterns"][0]["t"]), 48)
         self.assertIn(1, table["patterns"][0]["l"])
         self.assertEqual(table["lineColors"], ["E2001A", "0072BC"])
+
+    def test_return_file_boards_at_the_other_end(self):
+        make(self.dir, every=30)
+        out = os.path.join(self.dir, "timetable.json")
+        back = os.path.join(self.dir, "timetable-return.json")
+        mt.main([self.dir, "--line", "T1", "--from", "Gare", "--to", "Plage", "--direction", "Beach",
+                 "--start", "2026-12-21", "--days", "2", "--out", out, "--return-out", back])
+        with open(out, encoding="utf-8") as f:
+            there = json.load(f)
+        with open(back, encoding="utf-8") as f:
+            home = json.load(f)
+        self.assertEqual((there["stop"], there["direction"]), ("Gare", "Beach"))
+        # The label set for the way there is not reused for the way back.
+        self.assertEqual((home["stop"], home["direction"]), ("Plage", "Gare"))
+        self.assertEqual(home["days"], "aa")
+
+    def test_return_out_needs_out(self):
+        make(self.dir, every=30)
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            mt.main([self.dir, "--line", "T1", "--from", "Gare", "--to", "Plage",
+                     "--return-out", os.path.join(self.dir, "back.json")])
 
 
 if __name__ == "__main__":
