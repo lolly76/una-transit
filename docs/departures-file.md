@@ -55,7 +55,9 @@ board.
 | `departures[].at` | int | yes | Departure time at the stop, in Unix seconds (UTC). |
 | `departures[].live` | bool | no | `true` for a real-time prediction, `false` for a scheduled time. Default `false`. |
 
-Strings longer than the limit are cut at a UTF-8 character boundary. The watch sorts
+Strings longer than the limit are cut at a UTF-8 character boundary. The glance fonts
+have ASCII glyphs only, so the watch shows accented letters without their accents
+(`Hôtel de Ville` reads `Hotel de Ville`); keep the operator's spelling in the file. The watch sorts
 departures by time and ignores entries after the fourth. Keep the whole file under 1 KiB.
 
 All times are absolute UTC, so the watch can keep counting down while the phone is out of

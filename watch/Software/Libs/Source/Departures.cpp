@@ -6,6 +6,8 @@
 
 #include "SDK/JSON/JsonStreamReader.hpp"
 
+#include "AsciiFold.hpp"
+
 namespace Transit
 {
 
@@ -198,7 +200,8 @@ void formatGlance(const Board* board, const Advice& advice,
         } else {
             std::snprintf(full, sizeof(full), "%s", board->line);
         }
-        copyUtf8(title, titleSize, full, std::strlen(full));
+        // Operator names keep their accents in the file; the glance fonts are ASCII only.
+        foldToAscii(full, std::strlen(full), title, titleSize);
     } else {
         copyUtf8(title, titleSize, "UNA Transit", 11);
     }

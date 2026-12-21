@@ -72,7 +72,8 @@ Advice advise(const Board* board, int64_t now, int64_t staleAfterSec = kDefaultS
 /// Whole minutes for display, rounded down, never negative.
 int64_t displayMinutes(int64_t seconds);
 
-/// Glance text: a title line and a value line, each NUL-terminated and cut to fit.
+/// Glance text: a title line and a value line, ASCII only, each NUL-terminated
+/// and cut to fit.
 void formatGlance(const Board* board, const Advice& advice,
                   char* title, size_t titleSize, char* value, size_t valueSize);
 
