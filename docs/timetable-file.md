@@ -76,7 +76,8 @@ the way out until the switch time, unless they change it in the UNA app.
 ## Which data the glance uses
 
 1. Departures from `departures.json` ([departures file](departures-file.md)) while they are
-   fresh, for real-time data.
+   fresh, for real-time data. A file dated more than the "Old data after" time ahead of the
+   watch's clock is not fresh.
 2. Otherwise the timetable. Its departures are scheduled times and never go stale.
 3. Otherwise old data from `departures.json`, marked old.
 

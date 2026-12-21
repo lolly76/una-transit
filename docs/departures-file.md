@@ -56,7 +56,7 @@ board.
 | `direction` | string | no | Headsign or direction, as supplied by the operator. Up to 31 bytes. |
 | `walkSec` | int | no | Walking time to the stop, 0 to 7200. Default 0. A value that is not an integer in this range makes the watch reject the file. Replaced by the rider's walking time when they set one in the UNA app ([settings](settings.md)). |
 | `bufferSec` | int | no | Personal margin, 0 to 3600. Default 0. Checked like `walkSec`. Replaced by the rider's safety margin when they set one in the UNA app. |
-| `departures` | array | yes | 0 to 4 departures. An empty array means no service. |
+| `departures` | array | yes | Upcoming departures, in any order. An empty array means no service. The watch keeps the four earliest that are later than `generatedAt`. |
 | `departures[].at` | int | yes | Departure time at the stop, in Unix seconds (UTC). |
 | `departures[].live` | bool | no | `true` for a real-time prediction, `false` for a scheduled time. Default `false`. |
 | `departures[].line` | string | no | Line of this departure when it differs from `line`: a variant (`C3b`) or another line serving the same stop and direction. Up to 7 bytes. Default `line`. |
@@ -64,8 +64,8 @@ board.
 
 Strings longer than the limit are cut at a UTF-8 character boundary. The glance fonts
 have ASCII glyphs only, so the watch shows accented letters without their accents
-(`Hôtel de Ville` reads `Hotel de Ville`); keep the operator's spelling in the file. The watch sorts
-departures by time and ignores entries after the fourth. Keep the whole file under 1 KiB.
+(`Hôtel de Ville` reads `Hotel de Ville`); keep the operator's spelling in the file. Keep the whole
+file under 1 KiB, which is room for a few dozen departures.
 
 The watch panel has 64 colours (two bits per channel), so `lineColor` is shown as the nearest
 of them: `3FA435` becomes `40C040`. A malformed colour is ignored and the default is used.
@@ -83,7 +83,7 @@ Let `leaveAt = at - walkSec - bufferSec` for each departure.
 | State | Condition | Glance |
 |---|---|---|
 | No data | No file, or it does not parse | `No data yet` |
-| Stale | Data older than 2 minutes, or the rider's "Old data after" setting | Next departure, marked old, with no instruction to leave |
+| Stale | Data older than 2 minutes, or the rider's "Old data after" setting, or dated further ahead of the watch's clock than that | Next departure, marked old, with no instruction to leave |
 | No service | No departure after now | `No departures` |
 | Too late | Every upcoming departure has `leaveAt` in the past | Time to the next departure |
 | Leave now | First reachable departure has `leaveAt` within a minute | `Leave now` |

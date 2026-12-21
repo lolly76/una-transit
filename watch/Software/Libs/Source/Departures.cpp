@@ -70,16 +70,23 @@ Mode readMode(const SDK::JsonStreamReader& json)
     return Mode::Bus;
 }
 
-void sortDepartures(Departure* items, size_t count)
+// Keep the earliest kMaxDepartures, sorted by time.
+void insertDeparture(Board& board, const Departure& d)
 {
-    for (size_t i = 1; i < count; ++i) {
-        const Departure item = items[i];
-        size_t j = i;
-        while (j > 0 && items[j - 1].at > item.at) {
-            items[j] = items[j - 1];
-            --j;
-        }
-        items[j] = item;
+    size_t pos = board.count;
+    while (pos > 0 && board.departures[pos - 1].at > d.at) {
+        --pos;
+    }
+    if (pos >= kMaxDepartures) {
+        return;
+    }
+    const size_t last = board.count < kMaxDepartures ? board.count : kMaxDepartures - 1;
+    for (size_t i = last; i > pos; --i) {
+        board.departures[i] = board.departures[i - 1];
+    }
+    board.departures[pos] = d;
+    if (board.count < kMaxDepartures) {
+        ++board.count;
     }
 }
 
@@ -205,30 +212,35 @@ ParseResult parseBoard(const char* data, size_t len, Board& out)
     if (!json.getArrayLength("departures", total)) {
         return ParseResult::MissingField;
     }
-    if (total > kMaxDepartures) {
-        total = kMaxDepartures;
-    }
 
-    char query[32];
+    // Any number of entries, in any order (the file size bounds them). Those
+    // already gone when the data was obtained do not take one of the four places.
+    char query[40];
     for (size_t i = 0; i < total; ++i) {
-        Departure& d = board.departures[i];
+        Departure d{};
         std::snprintf(query, sizeof(query), "departures[%u].at", static_cast<unsigned>(i));
         if (!json.get(query, d.at)) {
             return ParseResult::MissingField;
         }
         std::snprintf(query, sizeof(query), "departures[%u].live", static_cast<unsigned>(i));
-        d.live = false;
         json.get(query, d.live);
         std::snprintf(query, sizeof(query), "departures[%u].line", static_cast<unsigned>(i));
         readString(json, query, d.line, sizeof(d.line));
         std::snprintf(query, sizeof(query), "departures[%u].lineColor", static_cast<unsigned>(i));
         readOptionalColor(json, query, d.hasLineColor, d.lineColor);
+        if (d.at > board.generatedAt) {
+            insertDeparture(board, d);
+        }
     }
-    board.count = total;
-    sortDepartures(board.departures, board.count);
 
     out = board;
     return ParseResult::Ok;
+}
+
+bool isFresh(int64_t generatedAt, int64_t now, int64_t staleAfterSec)
+{
+    const int64_t age = now - generatedAt;
+    return age <= staleAfterSec && age >= -staleAfterSec;
 }
 
 Advice advise(const Board* board, int64_t now, int64_t staleAfterSec)
@@ -243,7 +255,7 @@ Advice advise(const Board* board, int64_t now, int64_t staleAfterSec)
     const int next = firstAfter(*board, now);
     const int64_t margin = static_cast<int64_t>(board->walkSec) + board->bufferSec;
 
-    if (advice.dataAgeSec > staleAfterSec) {
+    if (!isFresh(board->generatedAt, now, staleAfterSec)) {
         advice.action = Action::Stale;
         if (next >= 0) {
             advice.departureIndex = next;

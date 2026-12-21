@@ -68,7 +68,7 @@ bool readBoardHeader(const SDK::JsonStreamReader& json, Board& board);
 
 enum class Action {
     NoData,     // nothing usable has been received
-    Stale,      // data too old to tell the rider to leave
+    Stale,      // data too old, or dated too far ahead, to tell the rider to leave
     Expired,    // the timetable has run out: copy a new one to the watch
     NoService,  // no departure after now
     TooLate,    // upcoming departures exist, none can be reached in time
@@ -86,6 +86,12 @@ struct Advice {
     int64_t alternativeInSec;       // seconds until the alternative departs
     int64_t alternativeLeaveInSec;  // seconds until the rider must leave for it
 };
+
+/// Whether data obtained at @p generatedAt is fresh at @p now: no older than
+/// @p staleAfterSec, and dated no further ahead than that. The watch's clock
+/// and the phone's may differ a little; a file dated well into the future
+/// says nothing about how old it is, so it counts as old.
+bool isFresh(int64_t generatedAt, int64_t now, int64_t staleAfterSec);
 
 /// Decide what to tell the rider at @p now (Unix seconds). Pass nullptr when no
 /// board has been received.

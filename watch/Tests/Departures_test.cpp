@@ -87,9 +87,37 @@ TEST(ParseBoard, EmptyDeparturesMeansNoService)
 TEST(ParseBoard, KeepsAtMostFourDepartures)
 {
     Board board{};
-    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","departures":
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":0,"line":"C3","departures":
         [{"at":1},{"at":2},{"at":3},{"at":4},{"at":5},{"at":6}]})", board), ParseResult::Ok);
     EXPECT_EQ(board.count, kMaxDepartures);
+    EXPECT_EQ(board.departures[3].at, 4);
+}
+
+TEST(ParseBoard, KeepsTheFourEarliestWhateverTheirOrder)
+{
+    Board board{};
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":1000,"line":"C3","departures":
+        [{"at":5000},{"at":6000},{"at":7000},{"at":8000},{"at":2000,"line":"C3b"}]})", board),
+              ParseResult::Ok);
+    ASSERT_EQ(board.count, kMaxDepartures);
+    EXPECT_EQ(board.departures[0].at, 2000);
+    EXPECT_STREQ(board.departures[0].line, "C3b");
+    EXPECT_EQ(board.departures[3].at, 7000);
+}
+
+TEST(ParseBoard, DeparturesAlreadyGoneDoNotTakeAPlace)
+{
+    // Four entries that had left when the data was obtained, then two to come.
+    Board board{};
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":1000,"line":"C3","walkSec":60,"departures":
+        [{"at":900},{"at":950},{"at":980},{"at":990},{"at":2000},{"at":2600}]})", board),
+              ParseResult::Ok);
+    ASSERT_EQ(board.count, 2u);
+    EXPECT_EQ(board.departures[0].at, 2000);
+    const Advice a = advise(&board, 1000);
+    EXPECT_EQ(a.action, Action::Wait);
+    EXPECT_EQ(a.departureIndex, 0);
+    EXPECT_EQ(a.alternativeIndex, 1);
 }
 
 TEST(ParseBoard, RejectsBadInput)
@@ -208,6 +236,26 @@ TEST(Advise, FutureTimestampCountsAsFresh)
 {
     const Board b = makeBoard(kNow + 30, 0, 0, {kNow + 600});
     EXPECT_EQ(advise(&b, kNow).dataAgeSec, 0);
+    EXPECT_EQ(advise(&b, kNow).action, Action::Wait);
+}
+
+TEST(Advise, DataDatedTooFarAheadIsNotTrusted)
+{
+    // Up to the stale threshold ahead is clock skew; beyond, the age is unknown.
+    const Board edge = makeBoard(kNow + 120, 0, 0, {kNow + 600});
+    EXPECT_EQ(advise(&edge, kNow).action, Action::Wait);
+    const Board ahead = makeBoard(kNow + 121, 0, 0, {kNow + 600});
+    EXPECT_EQ(advise(&ahead, kNow).action, Action::Stale);
+    const Board tomorrow = makeBoard(kNow + 86400, 0, 0, {});
+    EXPECT_EQ(advise(&tomorrow, kNow).action, Action::Stale);
+    // The rider's own threshold applies both ways.
+    EXPECT_EQ(advise(&ahead, kNow, 600).action, Action::Wait);
+
+    EXPECT_TRUE(isFresh(kNow, kNow, 120));
+    EXPECT_TRUE(isFresh(kNow - 120, kNow, 120));
+    EXPECT_FALSE(isFresh(kNow - 121, kNow, 120));
+    EXPECT_TRUE(isFresh(kNow + 120, kNow, 120));
+    EXPECT_FALSE(isFresh(kNow + 121, kNow, 120));
 }
 
 TEST(FormatGlance, Texts)

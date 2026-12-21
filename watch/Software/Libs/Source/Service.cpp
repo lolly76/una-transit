@@ -414,7 +414,7 @@ void Service::reloadBoard()
     // Fresh real-time data first, then the timetable, then old real-time data.
     const int64_t now = static_cast<int64_t>(std::time(nullptr));
     const bool liveFresh = mHasLiveBoard &&
-                           now - mLiveBoard.generatedAt <= Transit::staleAfterSec(mSettings);
+                           Transit::isFresh(mLiveBoard.generatedAt, now, Transit::staleAfterSec(mSettings));
     mTimetableUnreadable = false;
     if (!liveFresh) {
         Transit::Board board{};
