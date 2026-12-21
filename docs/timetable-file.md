@@ -62,6 +62,12 @@ With both files on the watch, the glance follows `timetable.json` from midnight 
 in the UNA app ([settings](settings.md)). The direction on the glance says which way it is
 showing. With only one of the files, the glance shows it all day.
 
+A file that is on the watch but cannot be used (cut short by an interrupted copy, larger than
+16 KiB, or not a timetable) shows `Timetable error`, not `No data yet`. When it is the file
+for the current time of day, the glance does not fall back on the other direction: it would
+tell the rider to leave for the opposite trip. Copy the file again; the glance picks up the
+new copy within a few seconds.
+
 The glance has no buttons, so the direction cannot be switched on the watch itself: the
 watch's system gives a glance no button presses. A rider who goes home earlier one day sees
 the way out until the switch time, unless they change it in the UNA app.

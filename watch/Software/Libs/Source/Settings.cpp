@@ -72,6 +72,25 @@ Leg legAt(const Settings& settings, int64_t now, int32_t utcOffset)
     return afternoon != settings.swapLegs ? Leg::Return : Leg::Outbound;
 }
 
+LegChoice chooseLeg(Leg wanted, LegFile outbound, LegFile back)
+{
+    const LegFile wantedFile = wanted == Leg::Return ? back : outbound;
+    const LegFile otherFile = wanted == Leg::Return ? outbound : back;
+    const Leg other = wanted == Leg::Return ? Leg::Outbound : Leg::Return;
+
+    if (wantedFile == LegFile::Usable) {
+        return {true, wanted, false};
+    }
+    if (wantedFile == LegFile::Broken) {
+        return {false, wanted, true};
+    }
+    // No file for this time of day: the other one, if any, is shown all day.
+    if (otherFile == LegFile::Usable) {
+        return {true, other, false};
+    }
+    return {false, other, otherFile == LegFile::Broken};
+}
+
 int64_t timetableLeadSec(const Settings& settings)
 {
     return static_cast<int64_t>(settings.walkMinutes + settings.bufferMinutes) * 60;

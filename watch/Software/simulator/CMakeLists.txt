@@ -127,6 +127,28 @@ if(BUILD_TESTING)
             REJECT ${reject})
     endforeach()
 
+    # A way back that cannot be read is never replaced by the way out, and a
+    # single broken timetable is not "No data yet".
+    set(fs_root "${CMAKE_CURRENT_BINARY_DIR}/fs-legs-broken")
+    file(WRITE "${fs_root}/app_config.json" "{\"schema\":1,\"values\":{\"returnFrom\":\"00:00\"}}\n")
+    add_test(NAME UnaTransitSeed_legs_broken
+        COMMAND ${Python3_EXECUTABLE} ${MAKE_TIMETABLE} "${CMAKE_CURRENT_BINARY_DIR}/mini-gtfs"
+                --line T1 --from Gare --to Plage --days 30 --out "${fs_root}/timetable.json")
+    add_test(NAME UnaTransitSeed_legs_broken_return
+        COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt"
+                "${fs_root}/timetable-return.json")
+    set_tests_properties(UnaTransitSeed_legs_broken PROPERTIES FIXTURES_REQUIRED gtfs)
+    set_tests_properties(UnaTransitSeed_legs_broken UnaTransitSeed_legs_broken_return
+        PROPERTIES FIXTURES_SETUP fs_legs_broken)
+    add_glance_test(legs_broken "${fs_root}" FIXTURE fs_legs_broken
+        EXPECT "Ignoring timetable-return.json" "Title: UNA Transit" "Advice: Timetable error"
+        REJECT "Advice: (Leave|Next in)")
+
+    set(fs_root "${CMAKE_CURRENT_BINARY_DIR}/fs-unreadable")
+    file(WRITE "${fs_root}/timetable.json" "{\"schema\":2,\"line\":\"C3\"}\n")
+    add_glance_test(unreadable "${fs_root}"
+        EXPECT "Advice: Timetable error" REJECT "Advice: No data yet")
+
     # No file at all.
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fs-empty")
     add_glance_test(nodata "${CMAKE_CURRENT_BINARY_DIR}/fs-empty"

@@ -60,6 +60,25 @@ bool parseClock(const char* text, int32_t& minutes);
 /// from settings.returnFrom, or the other way round with settings.swapLegs.
 Leg legAt(const Settings& settings, int64_t now, int32_t utcOffset);
 
+/// What is known of a leg's timetable file.
+enum class LegFile : uint8_t {
+    Missing,  // not on the watch: the rider uses a single timetable
+    Usable,   // present, and readable as far as is known
+    Broken,   // present but unreadable, too large or not a timetable
+};
+
+struct LegChoice {
+    bool show;        // show the timetable of @c leg
+    Leg  leg;
+    bool unreadable;  // the timetable to show is on the watch but cannot be used
+};
+
+/// Which timetable to show when @p wanted is the leg for the time of day.
+/// With a single file on the watch, it is shown all day. A broken file is
+/// never replaced by the other direction: the rider would be told to leave
+/// for the opposite trip.
+LegChoice chooseLeg(Leg wanted, LegFile outbound, LegFile back);
+
 /// Walk and margin, in seconds, as applySettings() sets them on a timetable board.
 int64_t timetableLeadSec(const Settings& settings);
 

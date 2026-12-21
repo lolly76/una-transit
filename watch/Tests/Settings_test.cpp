@@ -129,3 +129,45 @@ TEST(Settings, WayOutInTheMorningWayBackFromTheSwitchTime)
     EXPECT_EQ(legAt(s, midnightUtc + 7 * 3600, paris), Leg::Return);
     EXPECT_EQ(legAt(s, midnightUtc + 20 * 3600, paris), Leg::Outbound);
 }
+
+TEST(Settings, ABrokenTimetableIsNeverReplacedByTheOtherDirection)
+{
+    using F = LegFile;
+    // Both files: the leg for the time of day.
+    LegChoice c = chooseLeg(Leg::Return, F::Usable, F::Usable);
+    EXPECT_TRUE(c.show);
+    EXPECT_EQ(c.leg, Leg::Return);
+    c = chooseLeg(Leg::Outbound, F::Usable, F::Usable);
+    EXPECT_TRUE(c.show);
+    EXPECT_EQ(c.leg, Leg::Outbound);
+
+    // A single file on purpose: shown all day.
+    c = chooseLeg(Leg::Return, F::Usable, F::Missing);
+    EXPECT_TRUE(c.show);
+    EXPECT_EQ(c.leg, Leg::Outbound);
+    EXPECT_FALSE(c.unreadable);
+    c = chooseLeg(Leg::Outbound, F::Missing, F::Usable);
+    EXPECT_TRUE(c.show);
+    EXPECT_EQ(c.leg, Leg::Return);
+
+    // The file for this time of day is broken: no instruction for the other trip.
+    c = chooseLeg(Leg::Return, F::Usable, F::Broken);
+    EXPECT_FALSE(c.show);
+    EXPECT_TRUE(c.unreadable);
+    c = chooseLeg(Leg::Outbound, F::Broken, F::Usable);
+    EXPECT_FALSE(c.show);
+    EXPECT_TRUE(c.unreadable);
+
+    // The other file is broken, this one is fine: it is shown.
+    c = chooseLeg(Leg::Outbound, F::Usable, F::Broken);
+    EXPECT_TRUE(c.show);
+    EXPECT_EQ(c.leg, Leg::Outbound);
+
+    // A single broken file, or nothing at all.
+    c = chooseLeg(Leg::Return, F::Broken, F::Missing);
+    EXPECT_FALSE(c.show);
+    EXPECT_TRUE(c.unreadable);
+    c = chooseLeg(Leg::Return, F::Missing, F::Missing);
+    EXPECT_FALSE(c.show);
+    EXPECT_FALSE(c.unreadable);
+}

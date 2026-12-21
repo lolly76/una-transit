@@ -29,8 +29,10 @@ private:
     void loadSettings();
     void loadTimetable();
     bool loadLeg(Transit::Leg leg);
-    void loadAnyLeg();
-    bool timetableBoardAt(int64_t now, Transit::Board& board, Transit::TimetableInfo& info);
+    enum class TimetableState { None, Shown, Unreadable };
+    TimetableState timetableBoardAt(int64_t now, Transit::Board& board, Transit::TimetableInfo& info);
+    void markBroken(Transit::Leg leg);
+    void recheckBrokenLegs();
     void reloadBoard();
     bool readLiveBoard();
     void refresh();
@@ -74,7 +76,9 @@ private:
     bool           mHasLiveBoard;
     size_t         mTimetableSize; // bytes in the timetable buffer, 0 when none
     Transit::Leg   mTimetableLeg;  // which file is in the buffer
-    bool           mHasLegFile[2]; // timetable.json, timetable-return.json readable
+    Transit::LegFile mLegFile[2];     // timetable.json, timetable-return.json
+    size_t           mBrokenSize[2];  // size of a broken file, to notice a new copy
+    bool             mTimetableUnreadable;  // the timetable to show cannot be used
     int32_t        mTimetableDaysLeft;
     uint32_t       mTicks;
 
