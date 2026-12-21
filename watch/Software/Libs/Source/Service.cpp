@@ -124,6 +124,13 @@ Service::Service(SDK::Kernel& kernel)
     , mTimetableLeg(Transit::Leg::Outbound)
     , mLegFile{Transit::LegFile::Missing, Transit::LegFile::Missing}
     , mBrokenSize{0, 0}
+    , mTimetableBoard{}
+    , mTimetableGoodFrom(0)
+    , mTimetableGoodUntil(0)
+    , mTimetableOffset(0)
+    , mTimetableWanted(Transit::Leg::Outbound)
+    , mLiveSize(SIZE_MAX)
+    , mLiveParsed(false)
     , mTimetableUnreadable(false)
     , mTimetableDaysLeft(0)
     , mTicks(0)
@@ -305,6 +312,9 @@ void Service::loadTimetable()
     mLegFile[1] = fileExists(mKernel, Transit::kReturnTimetableFile) ? Transit::LegFile::Usable
                                                                      : Transit::LegFile::Missing;
     mTimetableSize = 0;
+    // The glance has just opened: the files and the settings may be new.
+    mTimetableGoodUntil = 0;
+    mLiveSize = SIZE_MAX;
 }
 
 bool Service::loadLeg(Transit::Leg leg)
@@ -330,8 +340,9 @@ void Service::markBroken(Transit::Leg leg)
     mTimetableSize = 0;
 }
 
-void Service::recheckBrokenLegs()
+bool Service::recheckBrokenLegs()
 {
+    const Transit::LegFile before[2] = {mLegFile[0], mLegFile[1]};
     for (Transit::Leg leg : {Transit::Leg::Outbound, Transit::Leg::Return}) {
         const size_t i = legIndex(leg);
         const bool exists = fileExists(mKernel, legFile(leg));
@@ -350,6 +361,7 @@ void Service::recheckBrokenLegs()
             }
         }
     }
+    return mLegFile[0] != before[0] || mLegFile[1] != before[1];
 }
 
 Service::TimetableState Service::timetableBoardAt(int64_t now, Transit::Board& board,
@@ -396,10 +408,19 @@ Service::TimetableState Service::timetableBoardAt(int64_t now, Transit::Board& b
 bool Service::readLiveBoard()
 {
     static char buffer[Transit::kMaxFileSize];
+    static char parsed[Transit::kMaxFileSize];  // the bytes last parsed
     size_t size = 0;
     if (!readFile(mKernel, Transit::kFileName, buffer, sizeof(buffer), size)) {
+        mLiveSize = SIZE_MAX;
         return false;
     }
+    // The same bytes give the same board: parse only a file that changed.
+    if (size == mLiveSize && std::memcmp(buffer, parsed, size) == 0) {
+        return mLiveParsed;
+    }
+    std::memcpy(parsed, buffer, size);
+    mLiveSize = size;
+    mLiveParsed = false;
     // A failed parse (e.g. a transfer in progress) keeps the last good board.
     Transit::Board board{};
     const Transit::ParseResult result = Transit::parseBoard(buffer, size, board);
@@ -410,13 +431,16 @@ bool Service::readLiveBoard()
     Transit::applySettings(mSettings, board);
     mLiveBoard = board;
     mHasLiveBoard = true;
+    mLiveParsed = true;
     return true;
 }
 
 void Service::reloadBoard()
 {
     readLiveBoard();
-    recheckBrokenLegs();
+    if (recheckBrokenLegs()) {
+        mTimetableGoodUntil = 0;
+    }
 
     // Fresh real-time data first, then the timetable, then old real-time data.
     const int64_t now = static_cast<int64_t>(std::time(nullptr));
@@ -424,19 +448,41 @@ void Service::reloadBoard()
                            Transit::isFresh(mLiveBoard.generatedAt, now, Transit::staleAfterSec(mSettings));
     mTimetableUnreadable = false;
     if (!liveFresh) {
-        Transit::Board board{};
-        Transit::TimetableInfo info{};
-        const TimetableState state = timetableBoardAt(now, board, info);
-        if (state == TimetableState::Shown) {
-            Transit::applySettings(mSettings, board, true);
-            mBoard = board;
+        // The board kept from the last time still holds until its first
+        // departure passes, the day or the leg changes, or a file does. The
+        // clock set back, or forward past that moment, also ends it.
+        const bool kept = mTimetableGoodUntil != 0 && now >= mTimetableGoodFrom && now < mTimetableGoodUntil &&
+                          Transit::legAt(mSettings, now, mTimetableOffset) == mTimetableWanted;
+        if (!kept) {
+            mTimetableGoodUntil = 0;
+            Transit::Board board{};
+            Transit::TimetableInfo info{};
+            const TimetableState state = timetableBoardAt(now, board, info);
+            if (state == TimetableState::Shown) {
+                Transit::applySettings(mSettings, board, true);
+                mTimetableBoard = board;
+                // No renewal notice for a timetable that has not started yet.
+                mTimetableDaysLeft = info.started ? info.daysLeft : INT32_MAX;
+                mTimetableOffset = info.utcOffset;
+                mTimetableWanted = Transit::legAt(mSettings, now, info.utcOffset);
+                mTimetableGoodFrom = now;
+                int64_t until = Transit::timetableGoodUntil(board, info, now, Transit::timetableLeadSec(mSettings));
+                if (until > now + kTimetableKeepMaxSec) {
+                    until = now + kTimetableKeepMaxSec;
+                }
+                mTimetableGoodUntil = until;
+                LOG_INFO("Departures worked out, kept for %d s\n", static_cast<int>(until - now));
+            } else {
+                // Nothing was parsed, or a file was just marked broken: cheap to ask again.
+                mTimetableUnreadable = state == TimetableState::Unreadable;
+            }
+        }
+        if (mTimetableGoodUntil != 0) {
+            mBoard = mTimetableBoard;
             mHasBoard = true;
             mBoardFromTimetable = true;
-            // No renewal notice for a timetable that has not started yet.
-            mTimetableDaysLeft = info.started ? info.daysLeft : INT32_MAX;
             return;
         }
-        mTimetableUnreadable = state == TimetableState::Unreadable;
     }
     if (mHasLiveBoard) {
         mBoard = mLiveBoard;

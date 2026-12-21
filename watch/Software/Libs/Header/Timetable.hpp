@@ -47,6 +47,12 @@ struct TimetableInfo {
 TimetableResult timetableBoard(const char* data, size_t len, int64_t now, Board& out,
                                TimetableInfo* info = nullptr, int64_t leadSec = 0);
 
+/// Until when (Unix seconds, exclusive) a board that timetableBoard() gave at
+/// @p now with @p leadSec stays what it would give again: until its first
+/// departure can no longer be reached or has gone, and no later than the next
+/// local midnight, when another day comes into view. Always after @p now.
+int64_t timetableGoodUntil(const Board& board, const TimetableInfo& info, int64_t now, int64_t leadSec);
+
 /// Text asking for a new timetable ("Update in 2d", "Update today") once
 /// @p daysLeft is kTimetableWarnDays or less. False, and @p out empty, before.
 bool renewalNotice(int32_t daysLeft, char* out, size_t outSize);
