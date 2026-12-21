@@ -627,11 +627,18 @@ void Service::sendUpdate()
     if (!mGlanceUI.isInvalid()) {
         return;
     }
+    // The form stays invalid until the kernel has taken the update, so a failed
+    // send is tried again on the next tick instead of leaving an old instruction.
+    bool sent = false;
     if (auto upd = SDK::make_msg<SDK::Message::RequestGlanceUpdate>(mKernel)) {
         upd->name           = APP_NAME;
         upd->controls       = mGlanceUI.data();
         upd->controlsNumber = static_cast<uint32_t>(mGlanceUI.size());
-        upd.send(100);
+        sent = upd.send(100);
     }
-    mGlanceUI.setValid();
+    if (sent) {
+        mGlanceUI.setValid();
+    } else {
+        LOG_WARNING("Glance update not sent; trying again on the next tick\n");
+    }
 }
