@@ -1,53 +1,55 @@
-# Roadmap projet — Mes trajets sur UNA
+# UNA Transit roadmap
 
-**Objectif.** En levant le poignet, savoir quelle ligne prendre, à quel arrêt et dans combien de temps partir. Deux usages : consulter une ligne favorite ou rejoindre le domicile ou le travail depuis sa position. Le Havre sert de terrain d’essai, avec la même application pour les autres réseaux couverts.
+**Goal.** Look at your watch and see which service to catch, where to board, and when to leave. Riders can check a favorite line or plan a trip home or to work from their current location. Le Havre is the pilot city. The same app should work on other networks covered by the Transit API.
 
-**Plateformes prises en charge dès le prototype.** Une seule application UNA lit le même format de départs horodatés, que le téléphone utilise Android ou iOS. Le compagnon offre les mêmes fonctions sur les deux plateformes. Chaque jalon est validé séparément sur chacune.
+**Android and iOS.** From the first prototype, both companion apps must offer the same features and send departures to a single UNA watch app using the same timestamped file format. Validate each milestone separately on each platform.
 
-## 1. Prouver la liaison téléphone → montre
+## 1. Verify the phone-to-watch connection
 
-- En parallèle, demander une clé Transit, vérifier les droits et quotas, et compiler une vue UNA lisant un petit fichier horodaté.
-- Depuis un prototype de compagnon sur chaque plateforme, envoyer deux départs fictifs en Bluetooth. Puis tester un départ réel de la C3, à l’arrêt et dans le sens choisis.
-- Avec un iPhone puis un téléphone Android, vérifier sur montre réelle la coexistence avec l’app UNA officielle, la reconnexion, puis le cas difficile : téléphone verrouillé depuis plusieurs heures, compagnon en arrière-plan, utilisateur toujours dans la même zone. Une entrée de zone ne peut pas servir de déclencheur dans ce dernier cas.
-- Mesurer l’âge des données lorsqu’on ouvre la vue. Si l’actualisation exige de sortir le téléphone, garder la synchronisation manuelle pour diagnostiquer et travailler le déclenchement avant d’élargir le projet.
-- Sur Android, répéter l’essai en mode économie d’énergie. Sur les deux systèmes, vérifier que le compagnon signale une permission Bluetooth manquante et reprend le transfert après son rétablissement.
-- Sans montre, avancer sur le simulateur et garder explicitement ouverte la validation Bluetooth sur matériel.
+- Request a Transit API key and check its permissions and quotas. In parallel, build a UNA watch view that reads a small timestamped file.
+- From each mobile prototype, send two sample departures over Bluetooth. Then send a real C3 departure for the selected stop and direction.
+- With a physical watch, test each phone alongside the official UNA app. Check reconnection after a Bluetooth interruption. Then lock the phone for several hours with the companion in the background and the rider still in the same location. In this scenario, entering a new zone cannot trigger a refresh.
+- Measure the age of the data when the rider opens the watch view. If fresh data requires opening the companion, use manual sync for diagnosis and resolve the refresh trigger before expanding the feature set.
+- Repeat the Android test in battery saver mode. On both platforms, revoke Bluetooth permission, check that the companion explains the problem, then restore permission and verify that transfers resume.
+- Use the simulator while a watch is unavailable. Keep Bluetooth validation pending until the tests pass on hardware.
 
-## 2. Livrer la ligne favorite
+## 2. Show departures for a favorite line
 
-- Sur Android et iOS, choisir le réseau, la ligne, l’arrêt et le sens pour chaque trajet. Enregistrer la marche jusqu’à chaque arrêt et une marge réglable. Les favoris sont propres au compagnon.
-- Au poignet, afficher les deux prochains départs, leur source (prévision ou horaire théorique) et l’âge des données. Recalculer le compte à rebours localement.
-- Calcul : heure du passage moins marche et marge. Si le départ est devenu inatteignable, proposer le suivant. Si le cache est périmé, masquer la consigne de départ. Prévoir le dernier bus, l’absence de service et la perte de connexion.
-- Critère : en un regard, choisir entre partir maintenant, attendre ou vérifier un horaire devenu ancien. Tester l’aller et le retour sur la C3 entre Palais de Justice et Amiral Mouchez.
+- On either phone, let riders select a network, line, stop, and direction for each leg of the commute. Store favorites in the companion, along with the walking time to each stop and an adjustable time buffer.
+- Show the next two departures on the watch. Identify each as a live prediction or a scheduled time, show the age of the data, and update the countdown locally.
+- Calculate when to leave by subtracting walking time and the buffer from the departure time. If the first departure is out of reach, suggest the next one. Hide the instruction to leave when cached data is stale. Handle the last bus, no service, and loss of connectivity.
+- Test both directions on the C3 between Palais de Justice and Amiral Mouchez. At a glance, the rider should know whether to leave now, wait, or check an outdated departure time.
 
-## 3. Automatiser domicile et travail
+## 3. Select the home or work commute automatically
 
-- Configurer deux zones dans le compagnon. À domicile, proposer le trajet aller ; au travail, proposer le retour. Permettre d’inverser le choix sur la montre.
-- Ailleurs, présenter « Rentrer », « Aller au travail » et l’accès à la ligne favorite. Si la localisation manque ou est ambiguë, offrir le choix manuel. Le calcul d’un itinéraire inédit arrive au jalon 4.
-- Pilote proposé sur dix trajets par système, cinq dans chaque sens : relever le sens affiché, l’âge de la prévision, les ouvertures imposées du téléphone et les appels API. Cible initiale proposée : sur au moins neuf trajets sur dix, bon sens et donnée de moins de deux minutes sans ouvrir le compagnon. Ajuster ce seuil selon la cadence constatée du réseau. Une donnée périmée doit toujours être signalée.
-- Version personnelle utilisable lorsque ce pilote passe sur chaque plateforme.
+- Set up home and work zones in the companion. At home, suggest the outbound trip. At work, suggest the return trip. Let the rider switch direction on the watch.
+- Elsewhere, offer “Go home,” “Go to work,” and the favorite line. Offer manual selection if the location is unavailable or ambiguous. Routing from a new location follows in milestone 4.
+- Pilot ten trips per platform, five in each direction. Record the selected direction, prediction age, how often the rider has to open the companion, and API call count.
+- Initial target on each platform: on at least nine of ten trips, show the correct direction and data less than two minutes old without opening the companion. Revisit the threshold after measuring the network’s update frequency. Always flag stale data.
+- The personal-use version is ready once the pilot passes on both platforms.
 
-## 4. Ajouter le trajet depuis n’importe où
+## 4. Plan a trip home or to work from anywhere
 
-- Confirmer l’accès au calcul d’itinéraires Transit avec la clé du projet.
-- Depuis la position courante, choisir domicile ou travail. Afficher la marche initiale, le premier embarquement, la prochaine correspondance si nécessaire et l’arrivée prévue. Le détail peut s’ouvrir dans Transit sur le téléphone. Vérifier cette ouverture sur Android et iOS et conserver le résumé au poignet si Transit est absent.
-- Valider trois scénarios : trajet direct, trajet avec correspondance, aucune desserte disponible. Si l’accès API au routage manque, proposer l’ouverture dans Transit et conserver le calcul au poignet comme fonctionnalité en attente.
+- Verify that the project’s Transit API key grants access to trip planning.
+- Let the rider choose home or work from their current location. Show the initial walk, where to board, the next transfer if needed, and the estimated arrival time.
+- Open the full itinerary in Transit on the phone. Test this on Android and iOS and keep the summary on the watch if Transit is not installed.
+- Test a direct trip, a trip with a transfer, and a destination with no available service. If the key lacks routing access, offer to open Transit on the phone and keep itinerary display on the watch pending.
 
-## 5. Rendre l’application distribuable
+## 5. Prepare for distribution
 
-- Faire configurer une ligne par un autre utilisateur dans une seconde agglomération, sans changer le code. Inclure un réseau ou un trajet dont les départs sont uniquement théoriques.
-- Mesurer les appels par utilisateur, la consommation de batterie et la récupération après coupure Bluetooth. Examiner les quotas, les conditions d’affichage et la gestion de la clé pour la diffusion publique.
-- Conserver les préférences sur le téléphone ; envoyer à la montre seulement la synthèse nécessaire. Décider d’un éventuel service intermédiaire selon les conditions de Transit et le volume observé.
-- Publier une bêta lorsque la configuration est reproductible sur Android et iOS, le comportement hors connexion explicite et l’accès fournisseur adapté.
+- Ask another rider in a second city to configure a line without changing the code. Include a service that provides scheduled departures only.
+- Measure API calls per rider, battery use, and recovery after a Bluetooth interruption. Review quotas, display terms, and API key handling before public distribution.
+- Keep preferences on the phone and send only the necessary trip summary to the watch. Decide whether an intermediary service is needed based on Transit’s terms and observed usage.
+- Release a beta when setup is repeatable on both platforms, offline behavior is clear to riders, and the API access terms and quota support the intended audience.
 
-## Dépendances et références
+## Dependencies and references
 
-La consultation des départs et le routage sont proposés par Transit. L’accès effectif, la couverture et le quota de la clé se vérifient en situation. Le protocole de transfert de fichiers UNA est documenté. La fraîcheur de bout en bout avec le compagnon en arrière-plan sur chaque système reste une question expérimentale.
+Transit offers departure data and trip planning. Verify coverage, permissions, and quotas with the project key. UNA documents the Bluetooth file transfer protocol. Data freshness while the companion runs in the background still needs to be measured end to end on each platform.
 
-- [Transit — API, accès et liens vers l’application](https://transitapp.com/partners/apis)
-- [Transit — documentation API](https://api-doc.transitapp.com/)
-- [UNA — transfert de fichiers Bluetooth](https://www.developers.unawatch.com/latest/BLE-File-Transfer-Service.html)
-- [UNA — SDK et simulateur](https://github.com/UNAWatch/una-sdk)
-- [Apple — Bluetooth en arrière-plan](https://developer.apple.com/library/archive/documentation/NetworkingInternetWeb/Conceptual/CoreBluetooth_concepts/CoreBluetoothBackgroundProcessingForIOSApps/PerformingTasksWhileYourAppIsInTheBackground.html)
-- [Android — Bluetooth en arrière-plan](https://developer.android.com/develop/connectivity/bluetooth/ble/background)
-- [Android — zones géographiques](https://developer.android.com/develop/sensors-and-location/location/geofencing)
+- [Transit API access and app links](https://transitapp.com/partners/apis)
+- [Transit API documentation](https://api-doc.transitapp.com/)
+- [UNA Bluetooth file transfer service](https://www.developers.unawatch.com/latest/BLE-File-Transfer-Service.html)
+- [UNA SDK and simulator](https://github.com/UNAWatch/una-sdk)
+- [Apple background Bluetooth processing](https://developer.apple.com/library/archive/documentation/NetworkingInternetWeb/Conceptual/CoreBluetooth_concepts/CoreBluetoothBackgroundProcessingForIOSApps/PerformingTasksWhileYourAppIsInTheBackground.html)
+- [Android background Bluetooth communication](https://developer.android.com/develop/connectivity/bluetooth/ble/background)
+- [Android geofencing](https://developer.android.com/develop/sensors-and-location/location/geofencing)
