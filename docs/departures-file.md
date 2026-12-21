@@ -1,0 +1,77 @@
+# Departures file (schema 1)
+
+The Android and iOS companions send departures to the watch as one small JSON file. Both
+companions must write exactly this format, so the watch app has a single parser. The watch
+code that reads it is `watch/Software/Libs/Source/Departures.cpp`; its tests in
+`watch/Tests/` are the reference for edge cases.
+
+## Location
+
+| Seen from | Path |
+|---|---|
+| BLE File Transfer Service | `/Apps/<AppDir>/departures.json` |
+| Inside the watch app | `departures.json` |
+| Watch simulator | `<fs-root>/departures.json` |
+
+`<AppDir>` is the app's directory, created when the companion installs the `.uapp`.
+
+### Writing without a torn read
+
+A `WRITE` at offset 0 truncates the file first, and the watch may read it while the
+transfer is still running. Write `departures.tmp`, check it with `DIGEST` when the watch
+reports protocol version 5 or later, then `MOVE` it over `departures.json`. If the
+watch reads a partial file anyway, it fails to parse it and keeps showing the last good
+board.
+
+## Content
+
+```json
+{
+  "schema": 1,
+  "generatedAt": 1766300000,
+  "line": "C3",
+  "stop": "Palais de Justice",
+  "direction": "Amiral Mouchez",
+  "walkSec": 300,
+  "bufferSec": 60,
+  "departures": [
+    { "at": 1766300420, "live": true },
+    { "at": 1766300900, "live": false }
+  ]
+}
+```
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `schema` | int | yes | Always `1`. The watch rejects any other value. |
+| `generatedAt` | int | yes | When the companion received the data from the Transit API, in Unix seconds (UTC). The watch measures data age from this value, not from when the file arrived. |
+| `line` | string | yes | Line short name, as supplied by the operator (`C3`). Up to 7 bytes. |
+| `stop` | string | no | Boarding stop name, as supplied by the operator. Up to 31 bytes. |
+| `direction` | string | no | Headsign or direction, as supplied by the operator. Up to 31 bytes. |
+| `walkSec` | int | no | Walking time to the stop, 0 to 7200. Default 0. |
+| `bufferSec` | int | no | Personal margin, 0 to 3600. Default 0. |
+| `departures` | array | yes | 0 to 4 departures. An empty array means no service. |
+| `departures[].at` | int | yes | Departure time at the stop, in Unix seconds (UTC). |
+| `departures[].live` | bool | no | `true` for a real-time prediction, `false` for a scheduled time. Default `false`. |
+
+Strings longer than the limit are cut at a UTF-8 character boundary. The watch sorts
+departures by time and ignores entries after the fourth. Keep the whole file under 1 KiB.
+
+All times are absolute UTC, so the watch can keep counting down while the phone is out of
+reach. The watch's clock is set by the phone when they connect.
+
+## How the watch uses it
+
+Let `leaveAt = at - walkSec - bufferSec` for each departure.
+
+| State | Condition | Glance |
+|---|---|---|
+| No data | No file, or it does not parse | `No data yet` |
+| Stale | Data older than 2 minutes | Next departure, marked old, with no instruction to leave |
+| No service | No departure after now | `No departures` |
+| Too late | Every upcoming departure has `leaveAt` in the past | Time to the next departure |
+| Leave now | First reachable departure has `leaveAt` within a minute | `Leave now` |
+| Wait | Otherwise | `Leave in N min` |
+
+The two-minute stale threshold is the pilot's initial target and will be revisited
+once the network's update frequency has been measured.

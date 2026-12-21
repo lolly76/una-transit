@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Write a sample departures file (docs/departures-file.md) with times relative to now.
+
+Used to seed the watch simulator and, until the companions exist, to put a known file
+on a watch over BLE.
+
+    python3 tools/make_departures.py --scenario wait --out /tmp/fs/departures.json
+"""
+
+import argparse
+import json
+import os
+import sys
+import time
+
+# Seconds from now to each departure, and data age in seconds.
+SCENARIOS = {
+    # 5 min walk + 1 min buffer: leave in 4 min for the bus in 10 min.
+    "wait": {"age": 10, "departures": [(600, True), (1320, False)]},
+    # Leave now for the bus in 6 min 30 s.
+    "leave": {"age": 10, "departures": [(390, True), (1200, True)]},
+    # Neither bus can be reached in time.
+    "toolate": {"age": 10, "departures": [(120, True), (300, False)]},
+    # Fetched 8 minutes ago: no instruction to leave.
+    "stale": {"age": 480, "departures": [(420, True), (1020, False)]},
+    # No more service tonight.
+    "none": {"age": 10, "departures": []},
+}
+
+
+def build(scenario, now, line, stop, direction, walk, buffer):
+    spec = SCENARIOS[scenario]
+    return {
+        "schema": 1,
+        "generatedAt": now - spec["age"],
+        "line": line,
+        "stop": stop,
+        "direction": direction,
+        "walkSec": walk,
+        "bufferSec": buffer,
+        "departures": [{"at": now + offset, "live": live} for offset, live in spec["departures"]],
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--scenario", choices=sorted(SCENARIOS), default="wait")
+    parser.add_argument("--out", help="output file (default: stdout)")
+    parser.add_argument("--now", type=int, help="Unix time to use instead of the clock")
+    parser.add_argument("--line", default="C3")
+    parser.add_argument("--stop", default="Palais de Justice")
+    parser.add_argument("--direction", default="Amiral Mouchez")
+    parser.add_argument("--walk", type=int, default=300, help="walking time in seconds")
+    parser.add_argument("--buffer", type=int, default=60, help="personal margin in seconds")
+    args = parser.parse_args(argv)
+
+    now = args.now if args.now is not None else int(time.time())
+    board = build(args.scenario, now, args.line, args.stop, args.direction, args.walk, args.buffer)
+    text = json.dumps(board, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+    if args.out:
+        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+        with open(args.out, "w", encoding="utf-8") as f:
+            f.write(text)
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

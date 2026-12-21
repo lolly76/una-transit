@@ -1,0 +1,46 @@
+name: Watch
+
+on:
+  push:
+  pull_request:
+
+env:
+  UNA_SDK_REF: 1a27ae894da65725bd76e4707b92128f5e230941
+
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install SDL2
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
+
+      - name: Check out the UNA SDK
+        run: |
+          git init "$RUNNER_TEMP/una-sdk"
+          cd "$RUNNER_TEMP/una-sdk"
+          git remote add origin https://github.com/UNAWatch/una-sdk.git
+          git fetch --depth 1 origin "$UNA_SDK_REF"
+          git checkout FETCH_HEAD
+          git submodule update --init --depth 1 ThirdParty/lvgl
+          echo "UNA_SDK=$RUNNER_TEMP/una-sdk" >> "$GITHUB_ENV"
+
+      - name: Unit tests
+        run: |
+          cmake -S watch/Tests -B build/watch-tests -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build/watch-tests -j
+          ctest --test-dir build/watch-tests --output-on-failure
+
+      - name: Simulator
+        run: |
+          cmake -S watch/Software/simulator -B build/watch-sim
+          cmake --build build/watch-sim -j
+          ctest --test-dir build/watch-sim --output-on-failure
+
+      - name: Upload glance screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: glance-screenshots
+          path: build/watch-sim/glance-*.bmp
