@@ -35,6 +35,7 @@ MAX_FILE_BYTES = 16 * 1024   # what the watch reads; keep in step with kMaxTimet
 MAX_PATTERNS = 52            # day letters a-z, A-Z
 MAX_LINES = 8
 MAX_PER_DAY = 400            # departures in one service day, the format's limit
+MAX_SERVICE_SECONDS = 48 * 3600  # latest time in a service day the watch reads
 DAY_LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 NO_SERVICE = "."
 
@@ -92,13 +93,23 @@ def ymd(date):
     return date.year * 10000 + date.month * 100 + date.day
 
 
-def match_stops(stops, query):
-    """Stop ids whose id or code equals the query, else whose name contains it."""
+def match_stops(stops, query, strict=True):
+    """Stop ids for a query: an id or code, else an exact name, else part of a name.
+
+    With strict, part of a name must point at stops sharing one name; several different
+    names are refused instead of merged into one timetable.
+    """
     exact = {s["stop_id"] for s in stops.values() if query in (s["stop_id"], s.get("stop_code", ""))}
     if exact:
         return exact
     q = fold(query)
-    named = {sid for sid, s in stops.items() if q and q in fold(s["stop_name"])}
+    named = {sid for sid, s in stops.items() if q and fold(s["stop_name"]) == q}
+    if not named:
+        named = {sid for sid, s in stops.items() if q and q in fold(s["stop_name"])}
+        names = sorted({stops[sid]["stop_name"] for sid in named})
+        if strict and len(names) > 1:
+            raise SystemExit(f"{query!r} matches several stops: {', '.join(names)}. "
+                             "Give the full name of one, or its id (see --find-stop).")
     # A station (location_type 1) stands for its platforms.
     for sid in list(named):
         named |= {c for c, s in stops.items() if s.get("parent_station") == sid}
@@ -130,13 +141,17 @@ def service_dates(feed, first, last):
     return dates
 
 
-def feed_range(feed):
-    """First and last date any service runs, or None."""
+def feed_range(feed, services=None):
+    """First and last date any service (or one of the given services) runs, or None."""
     lo = hi = None
     for row in feed.rows("calendar.txt"):
+        if services is not None and row["service_id"] not in services:
+            continue
         a, b = parse_date(row["start_date"]), parse_date(row["end_date"])
         lo, hi = min(lo or a, a), max(hi or b, b)
     for row in feed.rows("calendar_dates.txt"):
+        if services is not None and row["service_id"] not in services:
+            continue
         if row["exception_type"] == "1":
             d = parse_date(row["date"])
             lo, hi = min(lo or d, d), max(hi or d, d)
@@ -180,9 +195,10 @@ def build(feed, lines, from_query, to_query, start, days, direction=None, line_c
         raise SystemExit(f"At most {MAX_LINES} lines.")
     route_line = {rid: wanted.index(r["route_short_name"]) for rid, r in routes.items()
                   if r.get("route_short_name") in wanted}
-    if not route_line:
+    unknown = [name for i, name in enumerate(wanted) if i not in route_line.values()]
+    if unknown:
         known = sorted({r.get("route_short_name", "") for r in routes.values()})
-        raise SystemExit(f"No route named {', '.join(wanted)}. Lines in this feed: {' '.join(known)}")
+        raise SystemExit(f"No route named {', '.join(unknown)}. Lines in this feed: {' '.join(known)}")
 
     trips = {}
     for t in feed.rows("trips.txt"):
@@ -209,39 +225,70 @@ def build(feed, lines, from_query, to_query, start, days, direction=None, line_c
             calls.setdefault(trip_id, []).append(st)
     departures = []  # (service_id, seconds, line index)
     estimated = []   # frequency windows without fixed times, left out
+    left_out = {"request": 0, "untimed": 0, "late": 0}
     used_origin, used_dest = {}, {}  # stop name -> trips, to name the stops actually served
+
+    def add(service, seconds, line):
+        if seconds > MAX_SERVICE_SECONDS:
+            left_out["late"] += 1
+        else:
+            departures.append((service, seconds, line))
+
     for trip_id, items in calls.items():
         items.sort(key=lambda s: int(s["stop_sequence"]))
-        board = board_stop = None
-        for st in items:
-            if board is None and st["stop_id"] in origin and st.get("pickup_type", "0") != "1":
-                time = st["departure_time"] or st["arrival_time"]
-                if time:
-                    board, board_stop = parse_time(time), st["stop_id"]
-            elif board is not None and st["stop_id"] in dest and st.get("drop_off_type", "0") != "1":
-                trip = trips[trip_id]
-                line = route_line[trip["route_id"]]
-                if trip_id not in frequencies:
-                    departures.append((trip["service_id"], board, line))
-                else:
-                    offset = board - first_time.get(trip_id, (0, board))[1]
-                    for f in frequencies[trip_id]:
-                        begin, end = parse_time(f["start_time"]), parse_time(f["end_time"])
-                        headway = int(f["headway_secs"])
-                        if f.get("exact_times") != "1":
-                            # Only a headway: the times are not known in advance.
-                            estimated.append((wanted[line], begin, end, headway))
-                            continue
-                        if headway <= 0:
-                            raise SystemExit(f"Trip {trip_id}: headway_secs must be positive.")
-                        run = begin
-                        while run < end:  # the window's end is exclusive
-                            departures.append((trip["service_id"], run + offset, line))
-                            run += headway
-                for used, sid in ((used_origin, board_stop), (used_dest, st["stop_id"])):
-                    name = stops[sid]["stop_name"]
-                    used[name] = used.get(name, 0) + 1
-                break
+        trip = trips[trip_id]
+        line = route_line[trip["route_id"]]
+        # Every call at the origin that a later call at the destination follows: a trip
+        # that loops passes the boarding stop more than once.
+        for i, st in enumerate(items):
+            pickup = st.get("pickup_type") or "0"
+            if st["stop_id"] not in origin or pickup == "1":
+                continue
+            later = [d for d in items[i + 1:]
+                     if d["stop_id"] in dest and (d.get("drop_off_type") or "0") != "1"]
+            if not later:
+                continue
+            regular = [d for d in later if (d.get("drop_off_type") or "0") == "0"]
+            if pickup != "0" or not regular:
+                # Types 2 and 3: call the operator first, or arrange it with the driver.
+                left_out["request"] += 1
+                continue
+            time = st["departure_time"] or st["arrival_time"]
+            if not time:
+                left_out["untimed"] += 1
+                continue
+            board = parse_time(time)
+            if trip_id not in frequencies:
+                add(trip["service_id"], board, line)
+            else:
+                offset = board - first_time.get(trip_id, (0, board))[1]
+                for f in frequencies[trip_id]:
+                    begin, end = parse_time(f["start_time"]), parse_time(f["end_time"])
+                    headway = int(f["headway_secs"])
+                    if f.get("exact_times") != "1":
+                        # Only a headway: the times are not known in advance.
+                        estimated.append((wanted[line], begin, end, headway))
+                        continue
+                    if headway <= 0:
+                        raise SystemExit(f"Trip {trip_id}: headway_secs must be positive.")
+                    run = begin
+                    while run < end:  # the window's end is exclusive
+                        add(trip["service_id"], run + offset, line)
+                        run += headway
+            for used, sid in ((used_origin, st["stop_id"]), (used_dest, regular[0]["stop_id"])):
+                name = stops[sid]["stop_name"]
+                used[name] = used.get(name, 0) + 1
+    if left_out["request"]:
+        print(f"Warning: {left_out['request']} trips can only be boarded or left on request "
+              "(GTFS pickup_type or drop_off_type 2 or 3: call the operator or ask the driver). "
+              "They are left out of the timetable.", file=sys.stderr)
+    if left_out["untimed"]:
+        print(f"Warning: {left_out['untimed']} trips have no time at the boarding stop (the feed "
+              "only times some stops). They are left out of the timetable.", file=sys.stderr)
+    if left_out["late"]:
+        print(f"Warning: {left_out['late']} departures leave more than 48 hours after the start of "
+              "their service day, which the watch does not read. They are left out of the "
+              "timetable.", file=sys.stderr)
     for line, begin, end, headway in sorted(set(estimated)):
         print(f"Warning: line {line} runs about every {headway // 60} min from {clock(begin)} to "
               f"{clock(end)} with no fixed times (GTFS frequencies, exact_times 0). Those "
@@ -250,29 +297,64 @@ def build(feed, lines, from_query, to_query, start, days, direction=None, line_c
         if estimated:
             raise SystemExit("These lines only give a frequency between the two stops, no fixed "
                              "times, so the watch cannot show departures.")
+        if left_out["untimed"]:
+            raise SystemExit("The feed gives no time at this boarding stop (it only times some "
+                             "stops), so no timetable can be made. Choose a timed stop nearby.")
+        if left_out["request"]:
+            raise SystemExit("These lines only serve the two stops on request, so the watch "
+                             "cannot show departures.")
+        if left_out["late"]:
+            raise SystemExit("Every departure leaves more than 48 hours after the start of its "
+                             "service day, which the watch does not read.")
         raise SystemExit("No trip of these lines goes from the first stop to the second. "
                          "Check the direction, or the stops with --find-stop.")
 
-    span = feed_range(feed)
-    if span is None:
+    if feed_range(feed) is None:
         raise SystemExit("The feed has no calendar.")
-    last = min(start + dt.timedelta(days=days - 1), span[1])
+    # What the feed says about these lines: outside it, a day is unknown, not without service.
+    span = feed_range(feed, {service for service, _, _ in departures})
+    if span is None:
+        raise SystemExit("The feed's calendar has no day for these lines.")
+    info = next(feed.rows("feed_info.txt"), {})
+    covered_from, covered_to = span
+    if info.get("feed_start_date"):
+        covered_from = max(covered_from, parse_date(info["feed_start_date"]))
+    if info.get("feed_end_date"):
+        covered_to = min(covered_to, parse_date(info["feed_end_date"]))
+    asked = start + dt.timedelta(days=days - 1)
+    last = min(asked, covered_to)
     if last < start:
-        raise SystemExit(f"The feed ends on {span[1]}, before {start}.")
-    running = service_dates(feed, start, last)
+        raise SystemExit(f"The feed ends on {covered_to} for these lines, before {start}.")
+    if last < asked:
+        print(f"Warning: the feed ends on {covered_to} for these lines: the timetable covers "
+              f"{(last - start).days + 1} days, not {days}.", file=sys.stderr)
+    if start < covered_from:
+        print(f"Warning: the feed starts on {covered_from} for these lines: the days before are "
+              "written as days without service.", file=sys.stderr)
+    eve = start - dt.timedelta(days=1)
+    running = service_dates(feed, eve, last)
 
     by_day = {}
     for service, seconds, line in departures:
         for day in running.get(service, ()):
             by_day.setdefault(day, set()).add((seconds, line))
 
-    patterns, letters = [], []
+    # The night before the first day belongs to the previous service day: keep its
+    # departures after midnight, as a day of its own in front.
+    night = tuple(sorted(d for d in by_day.get(eve, ()) if d[0] >= 86400))
+    first = eve if night else start
+    day_times = [night] if night else []
     day = start
     while day <= last:
         times = tuple(sorted(by_day.get(day, ())))
         if len(times) > MAX_PER_DAY:
             raise SystemExit(f"{day}: {len(times)} departures; a timetable holds up to "
                              f"{MAX_PER_DAY} a day. Use fewer --line.")
+        day_times.append(times)
+        day += dt.timedelta(days=1)
+
+    patterns, letters = [], []
+    for times in day_times:
         if not times:
             letters.append(NO_SERVICE)
         else:
@@ -282,12 +364,10 @@ def build(feed, lines, from_query, to_query, start, days, direction=None, line_c
             if index >= MAX_PATTERNS:
                 raise SystemExit(f"More than {MAX_PATTERNS} different days; use fewer --days.")
             letters.append(DAY_LETTERS[index])
-        day += dt.timedelta(days=1)
 
     agency = next(feed.rows("agency.txt"), {})
     tz = agency.get("agency_timezone") or "UTC"
-    main = next(r for rid, r in routes.items() if route_line.get(rid) == 0) \
-        if 0 in route_line.values() else next(iter(routes.values()))
+    main = next(r for rid, r in routes.items() if route_line.get(rid) == 0)
 
     out = {
         "schema": SCHEMA,
@@ -312,9 +392,9 @@ def build(feed, lines, from_query, to_query, start, days, direction=None, line_c
             colors[0] = line_color.lstrip("#").upper()
         if any(colors[1:]):
             out["lineColors"] = colors
-    out["firstDay"] = ymd(start)
+    out["firstDay"] = ymd(first)
     out["days"] = "".join(letters)
-    out["utcOffsets"] = utc_offsets(tz, start, last)
+    out["utcOffsets"] = utc_offsets(tz, first, last)
     out["patterns"] = []
     for times in patterns:
         item = {"t": [s for s, _ in times]}
@@ -327,7 +407,7 @@ def build(feed, lines, from_query, to_query, start, days, direction=None, line_c
 def find_stops(feed, query):
     stops = {s["stop_id"]: s for s in feed.rows("stops.txt")}
     names = {}
-    for sid in match_stops(stops, query):
+    for sid in match_stops(stops, query, strict=False):
         names.setdefault(stops[sid]["stop_name"], []).append(sid)
     return sorted(names.items())
 
@@ -366,39 +446,72 @@ def main(argv=None):
     if args.return_out and not args.out:
         parser.error("--return-out needs --out")
 
-    start = dt.date.fromisoformat(args.start) if args.start else dt.date.today()
-    table = build(feed, args.line, args.origin, args.dest, start, args.days,
-                  args.direction, args.line_color, args.mode)
-    write_table(table, args.out)
+    try:
+        start = dt.date.fromisoformat(args.start) if args.start else dt.date.today()
+    except ValueError:
+        parser.error(f"--start must be a date like 2026-12-21, not {args.start!r}")
+    if args.return_out and same_file(args.out, args.return_out):
+        parser.error("--out and --return-out must be two different files")
+
+    # Both directions are built and checked before either file is replaced.
+    tables = [(build(feed, args.line, args.origin, args.dest, start, args.days,
+                     args.direction, args.line_color, args.mode), args.out)]
     if args.return_out:
-        back = build(feed, args.line, args.dest, args.origin, start, args.days,
-                     None, args.line_color, args.mode)
-        write_table(back, args.return_out)
+        tables.append((build(feed, args.line, args.dest, args.origin, start, args.days,
+                             None, args.line_color, args.mode), args.return_out))
+    write_tables(tables)
     return 0
 
 
-def write_table(table, out):
+def same_file(a, b):
+    a, b = os.path.realpath(a), os.path.realpath(b)
+    return os.path.normcase(a) == os.path.normcase(b) or \
+        (os.path.exists(a) and os.path.exists(b) and os.path.samefile(a, b))
+
+
+def render(table):
+    """The file's text and a one-line summary; refuses a file too big for the watch."""
     text = json.dumps(table, ensure_ascii=False, separators=(",", ":")) + "\n"
     size = len(text.encode("utf-8"))
     if size > MAX_FILE_BYTES:
         raise SystemExit(f"The timetable takes {size} bytes; the watch reads up to "
                          f"{MAX_FILE_BYTES}. Use fewer --days.")
-
-    if out:
-        os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-        with open(out, "w", encoding="utf-8") as f:
-            f.write(text)
-    else:
-        sys.stdout.write(text)
-
     per_day = [len(p["t"]) for p in table["patterns"]]
     first = dt.date(table["firstDay"] // 10000, table["firstDay"] // 100 % 100, table["firstDay"] % 100)
     if per_day:
         service = f"{len(per_day)} day types, {min(per_day)}-{max(per_day)} departures a day"
     else:
         service = "no departures (no service on these days)"
-    print(f"{table['line']} {table['stop']} -> {table['direction']}: {len(table['days'])} days from "
-          f"{first}, {service}, {size} bytes", file=sys.stderr)
+    return text, (f"{table['line']} {table['stop']} -> {table['direction']}: {len(table['days'])} "
+                  f"days from {first}, {service}, {size} bytes")
+
+
+def write_tables(tables):
+    """Write every (table, path) or none: a failure leaves the files as they were."""
+    rendered = [(render(table), out) for table, out in tables]
+    temporary = []
+    try:
+        for (text, _), out in rendered:
+            if out:
+                os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+                with open(out + ".tmp", "w", encoding="utf-8") as f:
+                    f.write(text)
+                temporary.append(out + ".tmp")
+    except OSError as exc:
+        for path in temporary:
+            os.remove(path)
+        raise SystemExit(f"Cannot write the timetable: {exc}")
+    for (text, summary), out in rendered:
+        if out:
+            os.replace(out + ".tmp", out)
+        else:
+            sys.stdout.write(text)
+        print(summary, file=sys.stderr)
+
+
+def write_table(table, out):
+    write_tables([(table, out)])
+
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -14,17 +14,20 @@ from mini_gtfs import make, write  # noqa: E402
 
 
 def feed_with(folder, trips, stop_times, calendar=None, calendar_dates=None, routes=None,
-              frequencies=None):
+              frequencies=None, stops=None, feed_info=None):
     write(folder, "agency.txt", ["agency_id", "agency_name", "agency_url", "agency_timezone"],
           [["A", "Test", "https://example.org", "Europe/Paris"]])
     write(folder, "routes.txt", ["route_id", "route_short_name", "route_type", "route_color"],
           routes or [["R1", "C3", "3", "3FA435"], ["R2", "C3b", "3", ""]])
     write(folder, "stops.txt", ["stop_id", "stop_name", "location_type", "parent_station"],
-          [["1", "P. de Justice", "", ""], ["2", "Gares", "", ""], ["3", "Amiral Mouchez", "", ""],
-           ["4", "Hôtel de Ville", "", ""]])
+          stops or [["1", "P. de Justice", "", ""], ["2", "Gares", "", ""], ["3", "Amiral Mouchez", "", ""],
+                    ["4", "Hôtel de Ville", "", ""]])
     write(folder, "trips.txt", ["route_id", "service_id", "trip_id"], trips)
     write(folder, "stop_times.txt",
-          ["trip_id", "arrival_time", "departure_time", "stop_id", "stop_sequence", "pickup_type"], stop_times)
+          ["trip_id", "arrival_time", "departure_time", "stop_id", "stop_sequence", "pickup_type",
+           "drop_off_type"], [row + [""] * (7 - len(row)) for row in stop_times])
+    if feed_info:
+        write(folder, "feed_info.txt", ["feed_publisher_name", "feed_start_date", "feed_end_date"], [feed_info])
     if calendar:
         write(folder, "calendar.txt",
               ["service_id", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
@@ -227,6 +230,175 @@ class BuildTest(unittest.TestCase):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             mt.main([self.dir, "--line", "T1", "--from", "Gare", "--to", "Plage",
                      "--return-out", os.path.join(self.dir, "back.json")])
+
+
+    # ---- Trips the timetable must not promise -------------------------------------------
+
+    def one_trip(self, rows, **kw):
+        """A feed with trip 'a' made of rows (time, stop, pickup, drop_off), every day."""
+        times = [["a", t, t, stop, str(i + 1), pick, drop] for i, (t, stop, pick, drop) in enumerate(rows)]
+        times += [["z", "12:00:00", "12:00:00", "1", "1"], ["z", "12:10:00", "12:10:00", "3", "2"]]
+        return feed_with(self.dir, trips=[["R1", "WK", "a"], ["R1", "WK", "z"]], stop_times=times,
+                         calendar=EVERY_DAY, **kw)
+
+    def times_of(self, feed, origin="Justice", dest="Mouchez", start=MONDAY, days=1):
+        self.err = io.StringIO()
+        with contextlib.redirect_stderr(self.err):
+            table = mt.build(feed, ["C3"], origin, dest, start, days)
+        return [hhmm(t)[:5] for t in table["patterns"][0]["t"]]
+
+    def test_on_request_boarding_or_alighting_is_left_out(self):
+        for pick, drop, kept in (("0", "0", True), ("", "", True), ("1", "0", False), ("0", "1", False),
+                                 ("2", "0", False), ("3", "0", False), ("0", "2", False), ("0", "3", False)):
+            feed = self.one_trip([("08:00:00", "1", pick, ""), ("08:10:00", "3", "", drop)])
+            self.assertEqual(self.times_of(feed), ["08:00", "12:00"] if kept else ["12:00"], (pick, drop))
+            self.assertEqual("on request" in self.err.getvalue(), "2" in pick + drop or "3" in pick + drop)
+
+    def test_only_on_request_is_an_error_that_says_so(self):
+        feed = feed_with(self.dir, trips=[["R1", "WK", "a"]], calendar=EVERY_DAY,
+                         stop_times=[["a", "08:00:00", "08:00:00", "1", "1", "2"],
+                                     ["a", "08:10:00", "08:10:00", "3", "2", ""]])
+        with self.assertRaises(SystemExit) as raised, contextlib.redirect_stderr(io.StringIO()):
+            mt.build(feed, ["C3"], "Justice", "Mouchez", MONDAY, 1)
+        self.assertIn("on request", str(raised.exception))
+
+    def test_a_looping_trip_gives_every_boarding_that_reaches_the_destination(self):
+        feed = self.one_trip([("08:00:00", "1", "", ""), ("08:10:00", "3", "", ""),
+                              ("08:20:00", "1", "", ""), ("08:30:00", "3", "", ""),
+                              ("08:40:00", "1", "", "")])  # the last call reaches nothing
+        self.assertEqual(self.times_of(feed), ["08:00", "08:20", "12:00"])
+
+    def test_no_time_at_the_boarding_stop_is_left_out_with_a_warning(self):
+        feed = self.one_trip([("07:50:00", "2", "", ""), ("", "1", "", ""), ("08:10:00", "3", "", "")])
+        self.assertEqual(self.times_of(feed), ["12:00"])
+        self.assertIn("1 trips have no time at the boarding stop", self.err.getvalue())
+        feed = feed_with(self.dir, trips=[["R1", "WK", "a"]], calendar=EVERY_DAY,
+                         stop_times=[["a", "", "", "1", "1"], ["a", "08:10:00", "08:10:00", "3", "2"]])
+        with self.assertRaises(SystemExit) as raised, contextlib.redirect_stderr(io.StringIO()):
+            mt.build(feed, ["C3"], "Justice", "Mouchez", MONDAY, 1)
+        self.assertIn("no time at this boarding stop", str(raised.exception))
+
+    def test_times_past_48_hours_are_left_out_with_a_warning(self):
+        feed = self.one_trip([("48:00:00", "1", "", ""), ("48:10:00", "3", "", "")])
+        with contextlib.redirect_stderr(io.StringIO()) as self.err:
+            table = mt.build(feed, ["C3"], "Justice", "Mouchez", MONDAY, 1)
+        # The limit itself is read. Sunday's 48:00 comes first, as the night before.
+        self.assertEqual([p["t"] for p in table["patterns"]], [[172800], [43200, 172800]])
+        self.assertNotIn("48 hours", self.err.getvalue())
+        feed = self.one_trip([("48:00:01", "1", "", ""), ("49:10:00", "3", "", "")])
+        self.assertEqual(self.times_of(feed), ["12:00"])
+        self.assertIn("1 departures leave more than 48 hours", self.err.getvalue())
+
+    # ---- Stops and lines ------------------------------------------------------------------
+
+    def test_an_ambiguous_stop_name_is_refused_and_an_exact_one_wins(self):
+        stops = [["1", "Gare", "", ""], ["1b", "Gare", "", ""], ["2", "Gare Routière", "", ""],
+                 ["3", "Plage", "", ""]]
+        feed = feed_with(self.dir, calendar=EVERY_DAY, stops=stops,
+                         trips=[["R1", "WK", "a"], ["R1", "WK", "b"], ["R1", "WK", "c"]],
+                         stop_times=[["a", "08:00:00", "08:00:00", "1", "1"], ["a", "08:10:00", "08:10:00", "3", "2"],
+                                     ["b", "09:00:00", "09:00:00", "1b", "1"], ["b", "09:10:00", "09:10:00", "3", "2"],
+                                     ["c", "10:00:00", "10:00:00", "2", "1"], ["c", "10:10:00", "10:10:00", "3", "2"]])
+        # The exact name: both sides of the road, not the bus station.
+        self.assertEqual(self.times_of(feed, "gare", "Plage"), ["08:00", "09:00"])
+        self.assertEqual(self.times_of(feed, "Routiere", "Plage"), ["10:00"])
+        self.assertEqual(self.times_of(feed, "2", "Plage"), ["10:00"])  # by id
+        with self.assertRaises(SystemExit) as raised:
+            mt.build(feed, ["C3"], "Gar", "Plage", MONDAY, 1)
+        self.assertIn("Gare, Gare Routière", str(raised.exception))
+        self.assertEqual([name for name, _ in mt.find_stops(feed, "gar")], ["Gare", "Gare Routière"])
+
+    def test_every_line_asked_for_must_exist(self):
+        make(self.dir, every=30)
+        feed = mt.Feed(self.dir)
+        for lines, missing in ((["T9", "T1b"], "T9"), (["T1", "T1x"], "T1x")):
+            with self.assertRaises(SystemExit) as raised:
+                mt.build(feed, lines, "Gare", "Plage", MONDAY, 1)
+            self.assertIn(f"No route named {missing}.", str(raised.exception))
+
+    # ---- The period ------------------------------------------------------------------------
+
+    def seasonal_feed(self, feed_info=None):
+        return feed_with(
+            self.dir, trips=[["R1", "S", "a"], ["R2", "LONG", "other"]], feed_info=feed_info,
+            stop_times=[["a", "08:00:00", "08:00:00", "1", "1"], ["a", "08:10:00", "08:10:00", "3", "2"],
+                        ["other", "09:00:00", "09:00:00", "1", "1"], ["other", "09:10:00", "09:10:00", "3", "2"]],
+            calendar=[["S", "1", "1", "1", "1", "1", "1", "1", "20270101", "20270110"],
+                      ["LONG", "1", "1", "1", "1", "1", "1", "1", "20260101", "20270331"]])
+
+    def test_the_period_stops_where_the_feed_stops_for_these_lines(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            table = mt.build(self.seasonal_feed(), ["C3"], "Justice", "Mouchez", MONDAY, 60)
+        self.assertEqual(table["days"], "." * 11 + "a" * 10)  # no trailing "no service" days
+        self.assertIn("ends on 2027-01-10", err.getvalue())
+        self.assertIn("starts on 2027-01-01", err.getvalue())
+        with contextlib.redirect_stderr(io.StringIO()):
+            table = mt.build(self.seasonal_feed(["x", "20261201", "20270105"]), ["C3"], "Justice",
+                             "Mouchez", MONDAY, 60)
+        self.assertEqual(table["days"], "." * 11 + "a" * 5)
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            mt.build(self.seasonal_feed(), ["C3"], "Justice", "Mouchez", dt.date(2027, 1, 11), 5)
+
+    def test_the_night_before_the_first_day_is_kept(self):
+        # Trip b leaves at 25:10 on weekdays: 01:10 on Tuesday belongs to Monday's service.
+        table = mt.build(self.basic_feed(), ["C3"], "justice", "mouchez", MONDAY + dt.timedelta(days=1), 2)
+        self.assertEqual(table["firstDay"], 20261221)
+        self.assertEqual(table["days"], "abb")
+        self.assertEqual(table["patterns"][0], {"t": [25 * 3600 + 600]})  # Monday: its night only
+        self.assertEqual(table["patterns"][1]["t"], [8 * 3600, 25 * 3600 + 600])
+        self.assertLessEqual(table["utcOffsets"][0][0], int(dt.datetime(2026, 12, 20, 23).timestamp()))
+        # Nothing runs on Sunday night: Monday stays the first day.
+        self.assertEqual(mt.build(self.basic_feed(), ["C3"], "justice", "mouchez", MONDAY, 1)["days"], "a")
+
+    # ---- Writing the files -----------------------------------------------------------------
+
+    def run_main(self, *args):
+        err = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(err):
+                return mt.main([self.dir, "--line", "T1", "--start", "2026-12-21", "--days", "2", *args]), err.getvalue()
+        except SystemExit as exc:
+            return exc.code, err.getvalue() + str(exc.code)
+
+    def test_a_failed_return_leaves_both_files_as_they_were(self):
+        make(self.dir, every=30)
+        out, back = os.path.join(self.dir, "out.json"), os.path.join(self.dir, "back.json")
+        for path in (out, back):
+            with open(path, "w") as f:
+                f.write("old " + path)
+        # Remove every trip of the way back.
+        path = os.path.join(self.dir, "trips.txt")
+        with open(path, encoding="utf-8") as f:
+            rows = [line for line in f if not line.rstrip().endswith(",1")]
+        with open(path, "w", encoding="utf-8") as f:
+            f.writelines(rows)
+        status, text = self.run_main("--from", "Gare", "--to", "Plage", "--out", out, "--return-out", back)
+        self.assertNotEqual(status, 0)
+        for path in (out, back):
+            with open(path) as f:
+                self.assertEqual(f.read(), "old " + path)
+        self.assertEqual([n for n in os.listdir(self.dir) if n.endswith(".tmp")], [])
+
+    def test_the_two_outputs_must_be_different_files(self):
+        make(self.dir, every=30)
+        out = os.path.join(self.dir, "both.json")
+        with open(out, "w") as f:
+            f.write("old")
+        for other in (out, os.path.join(self.dir, "sub", "..", "both.json")):
+            status, text = self.run_main("--from", "Gare", "--to", "Plage", "--out", out, "--return-out", other)
+            self.assertEqual(status, 2)
+            self.assertIn("two different files", text)
+            with open(out) as f:
+                self.assertEqual(f.read(), "old")
+
+    def test_a_bad_start_date_is_an_ordinary_error(self):
+        make(self.dir, every=30)
+        err = io.StringIO()
+        with self.assertRaises(SystemExit) as raised, contextlib.redirect_stderr(err):
+            mt.main([self.dir, "--line", "T1", "--from", "Gare", "--to", "Plage", "--start", "21/12/2026"])
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn("--start must be a date like", err.getvalue())
 
 
 if __name__ == "__main__":

@@ -213,6 +213,18 @@ TEST(Timetable, CountsFromNoonMinusTwelveHoursOnClockChangeDays)
     EXPECT_EQ(b.departures[0].at, 1824937200);
 }
 
+TEST(Timetable, TheNightBeforeTheFirstCoveredDayIsServed)
+{
+    // The tool puts the eve in front, with only its departures after midnight.
+    const std::string table = R"({"schema":1,"line":"C3","firstDay":20261220,"days":"ab",)"
+                              R"("utcOffsets":[[0,3600]],"patterns":[{"t":[88200]},{"t":[28800]}]})";
+    Board b{};
+    ASSERT_EQ(load(table, kMidnightUtc - 3600 + 600, b), TimetableResult::Ok);  // 00:10 on the 21st in Paris
+    ASSERT_EQ(b.count, 2u);
+    EXPECT_EQ(b.departures[0].at, kMidnightUtc - 3600 + 1800);  // 00:30
+    EXPECT_EQ(b.departures[1].at, kEightParis);
+}
+
 TEST(Timetable, RejectsBadFiles)
 {
     Board b{};

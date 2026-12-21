@@ -38,7 +38,24 @@ Windows, if it reports an unknown time zone, run `pip install tzdata` once.
 
 Trips that a feed gives as a frequency (`frequencies.txt`) are included when their times are
 fixed (`exact_times` 1). Those with only an approximate interval ("about every 10 minutes") are
-left out with a warning, since the watch would show them as exact. A day with more than 400
+left out with a warning, since the watch would show them as exact. The tool
+also leaves out, each with a warning that counts them: trips that can only be boarded or left
+on request (`pickup_type` or `drop_off_type` 2 or 3: the rider must call the operator or ask
+the driver), trips with no time at the boarding stop, and departures more than 48 hours after
+the start of their service day, the latest the watch reads. A trip that passes the boarding
+stop twice gives two departures.
+
+`--from` and `--to` take a stop id, a full stop name, or part of a name when it points at one
+name only; stops that share a name (the two sides of a road) are taken together. Every `--line`
+must exist in the feed.
+
+The period stops on the last day the feed has for the chosen lines (and at `feed_end_date`
+when the feed has a `feed_info.txt`), so the watch asks for a new timetable at the right time
+instead of showing days without departures. When the service day before the first day has
+departures after midnight, the file starts one day earlier, with those departures only. With
+`--return-out`, both files are written or neither.
+
+A day with more than 400
 departures is refused rather than cut short.
 
 The tool prints the days covered, the number of departures a day and the file size. The watch
