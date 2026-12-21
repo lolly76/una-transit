@@ -536,5 +536,99 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(err.getvalue(), "")  # nothing to say about ordinary names
 
 
+    # ---- Found when the fixes were reviewed ----------------------------------------------------
+
+    def test_find_stop_lists_every_name_that_contains_the_text(self):
+        stops = [["1", "Justice", "", ""], ["2", "Palais de Justice", "", ""], ["3", "Justice Nord", "", ""]]
+        feed = feed_with(self.dir, trips=[["R1", "WK", "a"]], calendar=EVERY_DAY, stops=stops,
+                         stop_times=[["a", "08:00:00", "08:00:00", "1", "1"], ["a", "08:10:00", "08:10:00", "3", "2"]])
+        self.assertEqual([name for name, _ in mt.find_stops(feed, "justice")],
+                         ["Justice", "Justice Nord", "Palais de Justice"])
+        self.assertEqual(mt.find_stops(feed, "2"), [("Palais de Justice", ["2"])])
+
+    def test_two_boarding_stops_in_a_row_are_one_departure(self):
+        stops = [["1", "Gare", "", ""], ["1b", "Gare", "", ""], ["3", "Plage", "", ""]]
+        feed = feed_with(self.dir, trips=[["R1", "WK", "a"]], calendar=EVERY_DAY, stops=stops,
+                         stop_times=[["a", "08:00:00", "08:00:00", "1", "1"], ["a", "08:02:00", "08:02:00", "1b", "2"],
+                                     ["a", "08:10:00", "08:10:00", "3", "3"]])
+        self.assertEqual(self.times_of(feed, "Gare", "Plage"), ["08:02"])  # the last call before the ride
+
+    def test_feed_start_date_empties_the_days_before_it(self):
+        feed = self.one_trip([("08:00:00", "1", "", ""), ("08:10:00", "3", "", "")],
+                             feed_info=["x", "20261223", "20271231"])
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            table = mt.build(feed, ["C3"], "Justice", "Mouchez", MONDAY, 4)
+        self.assertEqual(table["days"], "..aa")
+        self.assertIn("starts on 2026-12-23", err.getvalue())
+
+    def test_the_night_before_is_not_counted_as_a_day(self):
+        table = mt.build(self.basic_feed(), ["C3"], "justice", "mouchez", MONDAY + dt.timedelta(days=1), 2)
+        text, summary = mt.render(table)
+        self.assertIn("2 days from 2026-12-22 (and the night before)", summary)
+        self.assertNotIn("eve", text)
+        plain = mt.build(self.basic_feed(), ["C3"], "justice", "mouchez", MONDAY, 2)
+        self.assertIn("2 days from 2026-12-21,", mt.render(plain)[1])
+
+    def test_a_write_that_fails_puts_the_first_file_back(self):
+        make(self.dir, every=30)
+        out, back = os.path.join(self.dir, "out.json"), os.path.join(self.dir, "backdir")
+        with open(out, "w") as f:
+            f.write("old")
+        os.mkdir(back)
+        status, text = self.run_main("--from", "Gare", "--to", "Plage", "--out", out, "--return-out", back)
+        self.assertIn("is a folder", text)
+        with open(out) as f:
+            self.assertEqual(f.read(), "old")
+        # A target that cannot be replaced once the first file is in place.
+        tables = [(mt.build(mt.Feed(self.dir), ["T1"], "Gare", "Plage", MONDAY, 1), out),
+                  (mt.build(mt.Feed(self.dir), ["T1"], "Plage", "Gare", MONDAY, 1), os.path.join(back, "x", "y.json"))]
+        real_replace = os.replace
+
+        def failing(src, dst):
+            if dst.endswith("y.json"):
+                raise PermissionError("locked")
+            real_replace(src, dst)
+        mt.os.replace = failing
+        try:
+            with self.assertRaises(SystemExit) as raised, contextlib.redirect_stderr(io.StringIO()):
+                mt.write_tables(tables)
+        finally:
+            mt.os.replace = real_replace
+        self.assertIn("Cannot write the timetable", str(raised.exception))
+        with open(out) as f:
+            self.assertEqual(f.read(), "old")
+        leftovers = [n for _, _, names in os.walk(self.dir) for n in names if n.endswith(".tmp")]
+        self.assertEqual(leftovers, [])
+
+    def test_a_link_is_written_through(self):
+        make(self.dir, every=30)
+        real, link = os.path.join(self.dir, "real.json"), os.path.join(self.dir, "link.json")
+        with open(real, "w") as f:
+            f.write("old")
+        os.symlink(real, link)
+        status, _ = self.run_main("--from", "Gare", "--to", "Plage", "--out", link)
+        self.assertEqual(status, 0)
+        self.assertTrue(os.path.islink(link))
+        with open(real, encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["stop"], "Gare")
+
+    def test_a_table_that_is_not_utf8_or_csv_is_a_one_line_error(self):
+        make(self.dir, every=30)
+        with open(os.path.join(self.dir, "stops.txt"), "wb") as f:
+            f.write("stop_id,stop_name\nG,H\xf4tel\n".encode("latin-1"))
+        with self.assertRaises(SystemExit) as raised:
+            mt.find_stops(mt.Feed(self.dir), "hotel")
+        self.assertIn("stops.txt is not in UTF-8", str(raised.exception))
+        feed = feed_with(self.dir, trips=[["R1", "WK", "a"]], calendar=EVERY_DAY,
+                         stop_times=[["a", "08:00:0\u00b2", "08:00:0\u00b2", "1", "1"],
+                                     ["a", "08:10:00", "08:10:00", "3", "2"]])
+        with self.assertRaises(SystemExit) as raised:
+            mt.build(feed, ["C3"], "Justice", "Mouchez", MONDAY, 1)
+        self.assertIn("is not a time like", str(raised.exception))
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            mt.main([self.dir, "--line", "C3", "--from", "Justice", "--to", "Mouchez", "--start", "0001-01-01"])
+
+
 if __name__ == "__main__":
     unittest.main()

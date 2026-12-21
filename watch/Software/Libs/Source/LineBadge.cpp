@@ -240,10 +240,12 @@ AdviceLayout layoutAdvice(const char* mainText, const char* altLine, char* altTe
                           {TextFont::SemiBold18, true} };
     for (const Try& t : tries) {
         if (t.shortAlt) {
+            // "19 min" may lose its unit; any other text is shown whole or not at all.
             char* space = std::strchr(altText, ' ');
-            if (space != nullptr) {
-                *space = '\0';
+            if (space == nullptr || std::strcmp(space, " min") != 0) {
+                continue;
             }
+            *space = '\0';
         }
         const uint16_t mainW = textWidth(mainText, t.font);
         const uint16_t altW = textWidth(altText, TextFont::SemiBold18);

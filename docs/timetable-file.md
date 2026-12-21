@@ -46,7 +46,7 @@ the start of their service day, the latest the watch reads. A trip that passes t
 stop twice gives two departures.
 
 When the next departure is 90 minutes away or more, the glance gives a clock time instead of
-minutes: `Leave at 05:54`, with the departure after it as `06:24`. When it is a day away or
+minutes: `Leave at 05:54`, with the departure after it as `06:24` (`Leave in 7h53` and `8h53` from a departures file, which carries no local time). When it is a day away or
 more (a Sunday without service, a timetable that starts later), the glance looks up to a week
 of days ahead and reads `Next Mon 06:12`, or `Next 31 Dec 06:12` from six days on, without the departure after it. A
 timetable that has not started does not ask to be renewed.
@@ -94,7 +94,7 @@ A file that is on the watch but cannot be used (cut short by an interrupted copy
 16 KiB, or not a timetable) shows `Timetable error`, not `No data yet`. When it is the file
 for the current time of day, the glance does not fall back on the other direction: it would
 tell the rider to leave for the opposite trip. Copy the file again; the glance picks up the
-new copy within a few seconds.
+new copy within half a minute.
 
 The glance has no buttons, so the direction cannot be switched on the watch itself: the
 watch's system gives a glance no button presses. A rider who goes home earlier one day sees

@@ -466,7 +466,7 @@ Board nightBoard(int64_t first, bool localTime)
     b.departures[0].at = first;
     b.departures[1].at = first + 1800;
     b.hasLocalTime = localTime;
-    b.utcOffset = 3600;
+    b.departures[0].utcOffset = b.departures[1].utcOffset = 3600;
     return b;
 }
 
@@ -488,8 +488,8 @@ TEST(Format, LongWaitsAreNotCountedInMinutes)
     EXPECT_EQ(value, "Leave at 05:54");
     EXPECT_EQ(alt, "06:24");
     texts(nightBoard(1797829200, false), value, alt);  // a departures file: no local time
-    EXPECT_EQ(value, "Leave in 7 h 53");
-    EXPECT_EQ(alt, "8 h 23");
+    EXPECT_EQ(value, "Leave in 7h53");
+    EXPECT_EQ(alt, "8h23");
     texts(nightBoard(kLateEvening + 95 * 60, true), value, alt);  // leave in 89 min: still minutes
     EXPECT_EQ(value, "Leave in 89 min");
     EXPECT_EQ(alt, "00:00");  // leave at midnight for the 00:06
@@ -501,6 +501,26 @@ TEST(Format, LongWaitsAreNotCountedInMinutes)
     EXPECT_EQ(alt, "");
     texts(nightBoard(1798866720, true), value, alt);
     EXPECT_EQ(value, "Next 2 Jan 06:12");
+
+    // The clock goes back an hour between the two: each has its own offset.
+    Board change = nightBoard(1797829200, true);
+    change.departures[0].utcOffset = 7200;
+    texts(change, value, alt);
+    EXPECT_EQ(value, "Leave at 06:54");
+    EXPECT_EQ(alt, "06:24");
+
+    // The one after is a day away or more: it would need its day, so it is left out.
+    Board gap = nightBoard(kLateEvening + 20 * 60, true);
+    gap.departures[1].at = kLateEvening + 30 * 3600;
+    texts(gap, value, alt);
+    EXPECT_EQ(value, "Leave in 14 min");
+    EXPECT_EQ(alt, "");
+
+    // Old data keeps the same units.
+    Board old = nightBoard(1797829200, false);
+    old.generatedAt = kLateEvening - 600;
+    texts(old, value, alt);
+    EXPECT_EQ(value, "7h59? old data");
 
     // Too late for the first, which leaves in more than 90 minutes: a two-hour walk.
     Board far = nightBoard(kLateEvening + 100 * 60, true);

@@ -33,6 +33,7 @@ struct Departure {
     char    line[kLineSize];  // a variant or another line; empty: the board's line
     bool    hasLineColor;
     uint8_t lineColor;        // glance RGB222 byte
+    int32_t utcOffset;        // local time at that moment, seconds east of UTC (see Board::hasLocalTime)
 };
 
 struct Board {
@@ -50,8 +51,7 @@ struct Board {
     Departure departures[kMaxDepartures];  // sorted by time
     size_t    count;
     bool      expired;  // from a timetable whose last day has passed
-    bool      hasLocalTime;  // utcOffset is known (a timetable), so clock times can be shown
-    int32_t   utcOffset;     // local time at the first departure, seconds east of UTC
+    bool      hasLocalTime;  // each departure's utcOffset is known (a timetable), so clock times can be shown
 };
 
 enum class ParseResult {
@@ -114,16 +114,16 @@ int64_t displayMinutes(int64_t seconds);
 /// beside the line badge (direction, else stop, else nothing; "UNA Transit"
 /// without a board) and the instruction line. A wait of kClockFromSec or more
 /// reads "Leave at 05:54" when the board knows the local time, else "Leave in
-/// 7 h 53"; a departure a day or more away reads "Next Mon 06:12", or "Next 31
+/// 7h53" (and "7h59? old data" for old data); a departure a day or more away reads "Next Mon 06:12", or "Next 31
 /// Dec 06:12" from six days on.
 void formatGlance(const Board* board, const Advice& advice,
                   char* place, size_t placeSize, char* value, size_t valueSize);
 
 /// Text for the alternative departure, e.g. "19 min", in the same terms as the
 /// instruction: time to leave after "Leave in"/"Leave now", time to departure
-/// after "Next in"; a clock time ("06:24") or hours ("8 h 23") for a long
-/// wait, as in formatGlance. Empty when there is none, or when the advised
-/// departure is a day or more away.
+/// after "Next in"; a clock time ("06:24") or hours ("8h23") for a long
+/// wait, as in formatGlance. Never holds a space but in "N min". Empty when
+/// there is none, or when it or the advised departure is a day or more away.
 void formatAlternative(const Advice& advice, char* out, size_t outSize, const Board* board = nullptr);
 
 /// Copy a JSON string's raw text (as between its quotes), decoding its escapes

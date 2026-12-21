@@ -199,3 +199,20 @@ TEST(LineBadge, AWideCodeIsCutToFitItsBadge)
     fitBadgeCode(cut, sizeof(cut), false);
     EXPECT_STREQ(cut + std::strlen(cut) - 2, "..");
 }
+
+TEST(LineBadge, OnlyMinutesAreShortenedToFitTheRow)
+{
+    // "19 min" may lose its unit; a clock time or hours are shown whole or not at all.
+    for (const char* text : {"10h49", "06:24", "23:59"}) {
+        char alt[32];
+        std::strcpy(alt, text);
+        const AdviceLayout l = layoutAdvice("Leave in 49 min", "Express", alt, 220);
+        EXPECT_STREQ(alt, text);
+        if (l.split) {
+            EXPECT_EQ(l.altTextWidth, textWidth(text, TextFont::SemiBold18));
+        }
+    }
+    char alt[32] = "Mon 06:12";  // never produced, and never cut to "Mon"
+    layoutAdvice("Leave in 22 min, no later", nullptr, alt, 220);
+    EXPECT_STREQ(alt, "Mon 06:12");
+}

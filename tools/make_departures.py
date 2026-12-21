@@ -24,6 +24,8 @@ SCENARIOS = {
     "stale": {"age": 480, "departures": [(420, True), (1020, False)]},
     # Leave in 4 min; if that bus is missed, a short-turn variant 15 min later.
     "variant": {"age": 10, "departures": [(600, True), (1500, False, "C3b")]},
+    # The next bus is eight hours away: hours, not hundreds of minutes.
+    "far": {"age": 10, "departures": [(8 * 3600, False), (9 * 3600, False)]},
     # No more service tonight.
     "none": {"age": 10, "departures": []},
 }

@@ -30,11 +30,11 @@ int64_t floorDays(int64_t seconds)
     return seconds >= 0 ? seconds / 86400 : -((-seconds + 86399) / 86400);
 }
 
-// "7 h 53" for a wait too long to count in minutes.
+// "7h53" for a wait too long to count in minutes.
 void formatHours(int64_t seconds, char* out, size_t size)
 {
     const long long minutes = static_cast<long long>(displayMinutes(seconds));
-    std::snprintf(out, size, "%lld h %02lld", minutes / 60, minutes % 60);
+    std::snprintf(out, size, "%lldh%02lld", minutes / 60, minutes % 60);
 }
 
 // The local time of @p at, @p inSec from now: "06:12" within a day, "Mon 06:12"
@@ -195,8 +195,10 @@ void formatAlternative(const Advice& advice, char* out, size_t outSize, const Bo
         if (sec < kClockFromSec) {
             std::snprintf(out, outSize, "%lld min", static_cast<long long>(displayMinutes(sec)));
         } else if (board != nullptr && board->hasLocalTime) {
-            const int64_t at = board->departures[advice.alternativeIndex].at - (advice.alternativeInSec - sec);
-            formatWhen(at, sec, board->utcOffset, out, outSize);
+            if (sec < 86400) {  // a day away or more it would need its day: left out
+                const Departure& d = board->departures[advice.alternativeIndex];
+                formatWhen(d.at - (advice.alternativeInSec - sec), sec, d.utcOffset, out, outSize);
+            }
         } else {
             formatHours(sec, out, outSize);
         }
@@ -462,7 +464,10 @@ void formatGlance(const Board* board, const Advice& advice,
             std::snprintf(value, valueSize, "No data yet");
             break;
         case Action::Stale:
-            if (advice.departureIndex >= 0) {
+            if (advice.departureIndex >= 0 && advice.departsInSec >= kClockFromSec) {
+                formatHours(advice.departsInSec, when, sizeof(when));
+                std::snprintf(value, valueSize, "%s? old data", when);
+            } else if (advice.departureIndex >= 0) {
                 std::snprintf(value, valueSize, "%lld min? old data", departs);
             } else {
                 std::snprintf(value, valueSize, "Old data");
@@ -478,8 +483,8 @@ void formatGlance(const Board* board, const Advice& advice,
             if (advice.departsInSec < kClockFromSec) {
                 std::snprintf(value, valueSize, "Next in %lld min", departs);
             } else if (board != nullptr && board->hasLocalTime) {
-                formatWhen(board->departures[advice.departureIndex].at, advice.departsInSec, board->utcOffset,
-                           when, sizeof(when));
+                const Departure& d = board->departures[advice.departureIndex];
+                formatWhen(d.at, advice.departsInSec, d.utcOffset, when, sizeof(when));
                 std::snprintf(value, valueSize, namedByDay(board, advice) ? "Next %s" : "Next at %s", when);
             } else {
                 formatHours(advice.departsInSec, when, sizeof(when));
@@ -493,12 +498,13 @@ void formatGlance(const Board* board, const Advice& advice,
             if (advice.leaveInSec < kClockFromSec) {
                 std::snprintf(value, valueSize, "Leave in %lld min", leave);
             } else if (namedByDay(board, advice)) {
-                formatWhen(board->departures[advice.departureIndex].at, advice.departsInSec, board->utcOffset,
-                           when, sizeof(when));
+                const Departure& d = board->departures[advice.departureIndex];
+                formatWhen(d.at, advice.departsInSec, d.utcOffset, when, sizeof(when));
                 std::snprintf(value, valueSize, "Next %s", when);
             } else if (board != nullptr && board->hasLocalTime) {
-                formatWhen(board->departures[advice.departureIndex].at - (advice.departsInSec - advice.leaveInSec),
-                           advice.leaveInSec, board->utcOffset, when, sizeof(when));
+                const Departure& d = board->departures[advice.departureIndex];
+                formatWhen(d.at - (advice.departsInSec - advice.leaveInSec), advice.leaveInSec, d.utcOffset,
+                           when, sizeof(when));
                 std::snprintf(value, valueSize, "Leave at %s", when);
             } else {
                 formatHours(advice.leaveInSec, when, sizeof(when));

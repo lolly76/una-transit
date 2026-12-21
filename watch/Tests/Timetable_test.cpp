@@ -301,11 +301,19 @@ TEST(Timetable, LooksAheadToTheNextDayWithADeparture)
     ASSERT_EQ(b.count, 1u);
     EXPECT_EQ(b.departures[0].at, kEightParis + 7 * 86400);
     EXPECT_TRUE(b.hasLocalTime);
-    EXPECT_EQ(b.utcOffset, 3600);
+    EXPECT_EQ(b.departures[0].utcOffset, 3600);
     EXPECT_TRUE(info.started);
     char place[32], value[32];
     formatGlance(&b, advise(&b, saturdayNight), place, sizeof(place), value, sizeof(value));
     EXPECT_STREQ(value, "Next Mon 08:00");
+
+    // The last bus can no longer be reached (six minutes are needed, four are
+    // left): Monday's is looked for all the same.
+    const std::string late = R"({"schema":1,"line":"C3","firstDay":20261221,"days":"aaaaaa.a",)"
+                             R"("utcOffsets":[[0,3600]],"patterns":[{"t":[28800,85800]}]})";
+    ASSERT_EQ(timetableBoard(late.data(), late.size(), saturdayNight + 46 * 60, b, nullptr, 360), TimetableResult::Ok);
+    ASSERT_GE(b.count, 1u);
+    EXPECT_EQ(b.departures[0].at, kEightParis + 7 * 86400);
 
     // A holiday in the middle of the week: Wednesday evening, nothing on Thursday.
     const std::string holiday = R"({"schema":1,"line":"C3","firstDay":20261221,"days":"aaa.a",)"

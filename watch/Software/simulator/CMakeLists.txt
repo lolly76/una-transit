@@ -53,7 +53,8 @@ if(BUILD_TESTING)
     set(expect_variant "Advice: Leave in [34] min \\| C3b 1[89]")
     set(expect_stale   "Advice: [67] min\\? old data")
     set(expect_none    "Advice: No departures")
-    foreach(scenario wait leave toolate variant stale none)
+    set(expect_far     "Advice: Leave in 7h5[34] \\| 8h5[34]")
+    foreach(scenario wait leave toolate variant stale none far)
         set(fs_root "${CMAKE_CURRENT_BINARY_DIR}/fs-${scenario}")
         add_test(NAME UnaTransitSeed_${scenario}
             COMMAND ${Python3_EXECUTABLE} ${MAKE_DEPARTURES} --scenario ${scenario} --line-color 3FA435
@@ -95,8 +96,9 @@ if(BUILD_TESTING)
             COMMAND ${Python3_EXECUTABLE} ${MAKE_TIMETABLE} "${CMAKE_CURRENT_BINARY_DIR}/mini-gtfs"
                     --line T1 --line T1b --from Gare --to Plage --days ${days}
                     --out "${fs_root}/timetable.json")
+        # "Today" is the feed's (Europe/Paris), whatever the machine's time zone.
         set_tests_properties(UnaTransitSeed_timetable_${days} PROPERTIES
-            FIXTURES_REQUIRED gtfs FIXTURES_SETUP fs_timetable_${days})
+            FIXTURES_REQUIRED gtfs FIXTURES_SETUP fs_timetable_${days} ENVIRONMENT "TZ=Europe/Paris")
         add_glance_test(timetable_${days} "${fs_root}" FIXTURE fs_timetable_${days}
             EXPECT "Timetable: [0-9]+ bytes" ${title_${days}} "Advice: (Leave|Next in)"
             REJECT ${reject_${days}})
@@ -110,7 +112,7 @@ if(BUILD_TESTING)
                 --line T1 --from Gare --to Plage --start +3 --days 2
                 --out "${fs_root}/timetable.json")
     set_tests_properties(UnaTransitSeed_timetable_later PROPERTIES
-        FIXTURES_REQUIRED gtfs FIXTURES_SETUP fs_timetable_later)
+        FIXTURES_REQUIRED gtfs FIXTURES_SETUP fs_timetable_later ENVIRONMENT "TZ=Europe/Paris")
     add_glance_test(timetable_later "${fs_root}" FIXTURE fs_timetable_later
         EXPECT "Title: T1 Plage" "Advice: Next [A-Z][a-z][a-z] 00:15"
         REJECT "Ignoring timetable" "Title: [^\\n]*Update" "No departures" "Advice: [^\\n]*\\|")

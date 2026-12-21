@@ -55,6 +55,7 @@ private:
 
     // Glance ticks arrive at 10 Hz; re-read the file every 5 s.
     static constexpr uint32_t kReloadEveryTicks = 50;
+    static constexpr uint32_t kRetryBrokenEvery = 6;  // reloads: a broken timetable is read again every 30 s
 
     const SDK::Kernel&       mKernel;
     SDK::Glance::Form        mGlanceUI;

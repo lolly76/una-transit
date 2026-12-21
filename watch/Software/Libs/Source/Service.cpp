@@ -334,13 +334,20 @@ void Service::recheckBrokenLegs()
 {
     for (Transit::Leg leg : {Transit::Leg::Outbound, Transit::Leg::Return}) {
         const size_t i = legIndex(leg);
-        if (mLegFile[i] != Transit::LegFile::Broken) {
-            continue;
-        }
-        if (!fileExists(mKernel, legFile(leg))) {
-            mLegFile[i] = Transit::LegFile::Missing;
-        } else if (fileSize(mKernel, legFile(leg)) != mBrokenSize[i]) {
-            mLegFile[i] = Transit::LegFile::Usable;  // replaced: try it again
+        const bool exists = fileExists(mKernel, legFile(leg));
+        if (mLegFile[i] == Transit::LegFile::Missing) {
+            if (exists) {
+                mLegFile[i] = Transit::LegFile::Usable;  // copied while the glance is open
+            }
+        } else if (mLegFile[i] == Transit::LegFile::Broken) {
+            // A new copy usually has another size; one of the same size is found
+            // by reading the file again now and then.
+            const bool retry = (mTicks / kReloadEveryTicks) % kRetryBrokenEvery == 0;
+            if (!exists) {
+                mLegFile[i] = Transit::LegFile::Missing;
+            } else if (retry || fileSize(mKernel, legFile(leg)) != mBrokenSize[i]) {
+                mLegFile[i] = Transit::LegFile::Usable;
+            }
         }
     }
 }

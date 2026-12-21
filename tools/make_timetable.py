@@ -86,7 +86,8 @@ class Row(dict):
     def time(self, name):
         """GTFS HH:MM:SS, possibly past 24:00, to seconds."""
         parts = self[name].split(":")
-        if len(parts) != 3 or not all(p.isdigit() for p in parts) or int(parts[1]) > 59 or int(parts[2]) > 59:
+        if len(parts) != 3 or not all(p.isascii() and p.isdigit() for p in parts) \
+                or int(parts[1]) > 59 or int(parts[2]) > 59:
             self.bad(name, "a time like 08:05:00")
         return int(parts[0]) * 3600 + int(parts[1]) * 60 + int(parts[2])
 
@@ -135,8 +136,17 @@ class Feed:
         else:
             stream = open(os.path.join(self.path, name), encoding="utf-8-sig", newline="")
         with stream:
-            for number, raw in enumerate(csv.DictReader(stream), start=2):
-                row = Row({k.strip(): (v or "").strip() for k, v in raw.items() if k})
+            reader = enumerate(csv.DictReader(stream), start=2)
+            while True:
+                try:
+                    number, raw = next(reader)
+                except StopIteration:
+                    return
+                except UnicodeDecodeError:
+                    raise SystemExit(f"{name} is not in UTF-8, the encoding GTFS asks for.")
+                except csv.Error as exc:
+                    raise SystemExit(f"{name} cannot be read as CSV: {exc}.")
+                row = Row({k.strip(): (v or "").strip() for k, v in raw.items() if k and isinstance(v, (str, type(None)))})
                 row.table, row.number = name, number
                 yield row
 
@@ -165,11 +175,11 @@ def ymd(date):
     return date.year * 10000 + date.month * 100 + date.day
 
 
-def match_stops(stops, query, strict=True):
+def match_stops(stops, query):
     """Stop ids for a query: an id or code, else an exact name, else part of a name.
 
-    With strict, part of a name must point at stops sharing one name; several different
-    names are refused instead of merged into one timetable.
+    Part of a name must point at stops sharing one name; several different names are
+    refused instead of merged into one timetable.
     """
     q = fold(query)
     named = {s["stop_id"] for s in stops.values() if query in (s["stop_id"], s.get("stop_code", ""))}
@@ -178,7 +188,7 @@ def match_stops(stops, query, strict=True):
     if not named:
         named = {sid for sid, s in stops.items() if q and q in fold(s["stop_name"])}
         names = sorted({stops[sid]["stop_name"] for sid in named})
-        if strict and len(names) > 1:
+        if len(names) > 1:
             raise SystemExit(f"{query!r} matches several stops: {', '.join(names)}. "
                              "Give the full name of one, or its id (see --find-stop).")
     # A station (location_type 1) stands for its platforms.
@@ -248,6 +258,12 @@ def utc_offsets(tz_name, first, last):
         if off != offsets[-1][1]:
             offsets.append([t, off])
     return offsets
+
+
+class Table(dict):
+    """A timetable as written to the file. eve: it starts with the night before the first day."""
+
+    eve = False
 
 
 def route_name(route):
@@ -340,6 +356,12 @@ def build(feed, lines, from_query, to_query, start, days, direction=None, line_c
                      if d["stop_id"] in dest and (d.get("drop_off_type") or "0") != "1"]
             if not later:
                 continue
+            # Two boarding stops in a row (a terminus's set-down and pick-up stops, two
+            # platforms sharing a name) are one departure: the last call before the ride.
+            following = next((n for n in items[i + 1:] if n is later[0] or
+                              (n["stop_id"] in origin and (n.get("pickup_type") or "0") != "1")), None)
+            if following is not later[0]:
+                continue
             regular = [d for d in later if (d.get("drop_off_type") or "0") == "0"]
             if pickup != "0" or not regular:
                 # Types 2 and 3: call the operator first, or arrange it with the driver.
@@ -428,16 +450,17 @@ def build(feed, lines, from_query, to_query, start, days, direction=None, line_c
     by_day = {}
     for service, seconds, line in departures:
         for day in running.get(service, ()):
-            by_day.setdefault(day, set()).add((seconds, line))
+            if day >= covered_from:  # feed_info may start the feed after its calendar
+                by_day.setdefault(day, set()).add((seconds, line))
 
     # The night before the first day belongs to the previous service day: keep its
     # departures after midnight, as a day of its own in front.
     night = tuple(sorted(d for d in by_day.get(eve, ()) if d[0] >= 86400))
     first = eve if night else start
-    day_times = [night] if night else []
-    day = start
+    day_times = []
+    day = first
     while day <= last:
-        times = tuple(sorted(by_day.get(day, ())))
+        times = night if day == eve else tuple(sorted(by_day.get(day, ())))
         if len(times) > MAX_PER_DAY:
             raise SystemExit(f"{day}: {len(times)} departures; a timetable holds up to "
                              f"{MAX_PER_DAY} a day. Use fewer --line.")
@@ -463,12 +486,13 @@ def build(feed, lines, from_query, to_query, start, days, direction=None, line_c
                          "Give it with --timezone, for example --timezone Europe/Paris.")
     main = next(r for rid, r in routes.items() if route_line.get(rid) == 0)
 
-    out = {
+    out = Table({
         "schema": SCHEMA,
         "generatedAt": int(dt.datetime.now(dt.timezone.utc).timestamp()),
         "line": wanted[0],
         "mode": mode or mode_of(main.get("route_type")),
-    }
+    })
+    out.eve = bool(night)
 
     def feed_color(route, column):
         value = route.get(column)
@@ -515,10 +539,13 @@ def build(feed, lines, from_query, to_query, start, days, direction=None, line_c
 
 
 def find_stops(feed, query):
+    """Every stop whose name contains the text, or whose id or code is the text."""
     stops = {s["stop_id"]: s for s in feed.rows("stops.txt")}
+    q = fold(query)
     names = {}
-    for sid in match_stops(stops, query, strict=False):
-        names.setdefault(stops[sid]["stop_name"], []).append(sid)
+    for sid, stop in stops.items():
+        if query in (sid, stop.get("stop_code", "")) or (q and q in fold(stop["stop_name"])):
+            names.setdefault(stop["stop_name"], []).append(sid)
     return sorted(names.items())
 
 
@@ -563,6 +590,8 @@ def main(argv=None):
             start = dt.date.today() + dt.timedelta(days=int(args.start[1:]))
         else:
             start = dt.date.fromisoformat(args.start) if args.start else dt.date.today()
+        if not 1971 <= start.year <= 2200:
+            raise ValueError(args.start)
     except (ValueError, OverflowError):
         parser.error(f"--start must be a date like 2026-12-21, or +3 for in three days, not {args.start!r}")
     if args.return_out and same_file(args.out, args.return_out):
@@ -591,36 +620,71 @@ def render(table):
     if size > MAX_FILE_BYTES:
         raise SystemExit(f"The timetable takes {size} bytes; the watch reads up to "
                          f"{MAX_FILE_BYTES}. Use fewer --days.")
-    per_day = [len(p["t"]) for p in table["patterns"]]
+    eve = getattr(table, "eve", False)
+    per_day = [len(p["t"]) for p in table["patterns"][1 if eve else 0:]] or \
+        [len(p["t"]) for p in table["patterns"]]
     first = dt.date(table["firstDay"] // 10000, table["firstDay"] // 100 % 100, table["firstDay"] % 100)
+    covered = len(table["days"])
+    if eve:  # the night before is in the file, but is not a day the rider asked for
+        first += dt.timedelta(days=1)
+        covered -= 1
     if per_day:
         service = f"{len(per_day)} day types, {min(per_day)}-{max(per_day)} departures a day"
     else:
         service = "no departures (no service on these days)"
-    return text, (f"{table['line']} {table['stop']} -> {table['direction']}: {len(table['days'])} "
-                  f"days from {first}, {service}, {size} bytes")
+    return text, (f"{table['line']} {table['stop']} -> {table['direction']}: {covered} "
+                  f"days from {first}{' (and the night before)' if eve else ''}, {service}, {size} bytes")
 
 
 def write_tables(tables):
     """Write every (table, path) or none: a failure leaves the files as they were."""
-    rendered = [(render(table), out) for table, out in tables]
-    temporary = []
+    rendered = []
+    for table, out in tables:
+        if out:
+            out = os.path.realpath(out)  # write through a link, not over it
+            if os.path.isdir(out):
+                raise SystemExit(f"Cannot write the timetable: {out} is a folder.")
+        rendered.append((render(table), out))
+
+    def direct(out):  # a pipe or a device takes the text as it is
+        return out and os.path.exists(out) and not os.path.isfile(out)
+
+    temporary, replaced = [], []  # replaced: (path, bytes it held, or None when it did not exist)
     try:
         for (text, _), out in rendered:
-            if out:
-                os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+            if out and not direct(out):
+                os.makedirs(os.path.dirname(out), exist_ok=True)
+                temporary.append(out + ".tmp")
                 with open(out + ".tmp", "w", encoding="utf-8") as f:
                     f.write(text)
-                temporary.append(out + ".tmp")
+        for (text, _), out in rendered:
+            if out and not direct(out):
+                old = None
+                if os.path.exists(out):
+                    with open(out, "rb") as f:
+                        old = f.read()
+                os.replace(out + ".tmp", out)
+                replaced.append((out, old))
     except OSError as exc:
+        for path, old in replaced:  # put back what was there
+            try:
+                if old is None:
+                    os.remove(path)
+                else:
+                    with open(path, "wb") as f:
+                        f.write(old)
+            except OSError:
+                pass
         for path in temporary:
-            os.remove(path)
+            if os.path.exists(path):
+                os.remove(path)
         raise SystemExit(f"Cannot write the timetable: {exc}")
     for (text, summary), out in rendered:
-        if out:
-            os.replace(out + ".tmp", out)
-        else:
+        if not out:
             sys.stdout.write(text)
+        elif direct(out):
+            with open(out, "w", encoding="utf-8") as f:
+                f.write(text)
         print(summary, file=sys.stderr)
 
 

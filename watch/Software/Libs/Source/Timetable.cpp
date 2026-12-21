@@ -102,7 +102,7 @@ struct LineInfo {
 };
 
 // Keep the earliest kMaxDepartures, sorted.
-void insert(Board& board, int64_t at, uint8_t line, const LineInfo* lines)
+void insert(Board& board, int64_t at, uint8_t line, const LineInfo* lines, int32_t utcOffset)
 {
     size_t pos = board.count;
     while (pos > 0 && board.departures[pos - 1].at > at) {
@@ -118,6 +118,7 @@ void insert(Board& board, int64_t at, uint8_t line, const LineInfo* lines)
     Departure d{};
     d.at = at;
     d.live = false;
+    d.utcOffset = utcOffset;
     if (line > 0) {
         std::memcpy(d.line, lines[line].code, kLineSize);
         d.hasLineColor = lines[line].hasColor;
@@ -302,11 +303,13 @@ TimetableResult timetableBoard(const char* data, size_t len, int64_t now, Board&
                 return TimetableResult::InvalidValue;
             }
             const int64_t at = origin + t;
+            // The offset at the departure itself: the clock may change before it.
+            const int32_t offset = at > now ? static_cast<int32_t>(offsetAt(offsets, offsetCount, at)) : 0;
             if (at >= now + leadSec) {
-                insert(reachable, at, static_cast<uint8_t>(l), lines);
+                insert(reachable, at, static_cast<uint8_t>(l), lines, offset);
             }
             if (at > now) {
-                insert(board, at, static_cast<uint8_t>(l), lines);
+                insert(board, at, static_cast<uint8_t>(l), lines, offset);
             }
         }
         return TimetableResult::Ok;
@@ -319,10 +322,11 @@ TimetableResult timetableBoard(const char* data, size_t len, int64_t now, Board&
             return result;
         }
     }
-    // Nothing in those three days (a Sunday without service, a timetable that
-    // starts later): the next day that has a departure, a week of days at most.
+    // Nothing the rider can reach in those three days (a Sunday without service,
+    // a timetable that starts later): the next day that has a departure, a week
+    // of days at most.
     int64_t ahead = today + 2 > firstDay ? today + 2 : firstDay;
-    for (int tried = 0; tried < kLookAheadDays && board.count == 0 && ahead <= lastDay; ++tried, ++ahead) {
+    for (int tried = 0; tried < kLookAheadDays && reachable.count == 0 && ahead <= lastDay; ++tried, ++ahead) {
         const TimetableResult result = scanDay(ahead);
         if (result != TimetableResult::Ok) {
             return result;
@@ -335,7 +339,6 @@ TimetableResult timetableBoard(const char* data, size_t len, int64_t now, Board&
     }
     board.generatedAt = now;  // a timetable does not go stale like real-time data
     board.hasLocalTime = true;
-    board.utcOffset = offsetAt(offsets, offsetCount, board.count > 0 ? board.departures[0].at : now);
     // The last day's departures after midnight still run the day after.
     board.expired = today > lastDay && board.count == 0;
     if (info != nullptr) {
