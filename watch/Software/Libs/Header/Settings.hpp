@@ -35,10 +35,12 @@ struct Settings {
 /// Settings when the rider has set nothing: the departures file decides.
 Settings defaultSettings();
 
-/// Apply the rider's settings to a board read from the departures file: a
-/// walking time or margin they set replaces the file's, and their line colour
-/// replaces the network's for the board's line (variants keep theirs).
-void applySettings(const Settings& settings, Board& board);
+/// Apply the rider's settings to a board: a walking time or margin they set
+/// replaces the departures file's, and their line colour replaces the
+/// network's for the board's line (variants keep theirs). A timetable carries
+/// no walking time, so with @p fromTimetable the settings (or their defaults)
+/// always apply.
+void applySettings(const Settings& settings, Board& board, bool fromTimetable = false);
 
 /// Seconds after which data counts as old.
 int64_t staleAfterSec(const Settings& settings);

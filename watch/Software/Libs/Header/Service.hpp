@@ -9,6 +9,7 @@
 #include "Departures.hpp"
 #include "LineBadge.hpp"
 #include "Settings.hpp"
+#include "Timetable.hpp"
 
 // Glance service: reads the departures file and shows when to leave for the
 // next reachable departure. Top row: vehicle icon, line badge, direction. Bottom
@@ -26,7 +27,9 @@ private:
     void createGuiControls();
     void onGlanceTick();
     void loadSettings();
+    void loadTimetable();
     void reloadBoard();
+    bool readLiveBoard();
     void refresh();
     void showTitle(const char* line, const char* place, uint8_t badgeColor, uint8_t badgeText);
     void showAdvice(const char* value, uint8_t color, const char* altLine, uint8_t altColor,
@@ -61,8 +64,13 @@ private:
     int16_t                  mWidth;
 
     Transit::Settings mSettings;
-    Transit::Board    mBoard;
+    Transit::Board    mBoard;      // what the glance shows
     bool           mHasBoard;
+    bool           mBoardFromTimetable;
+    Transit::Board mLiveBoard;     // last good departures file
+    bool           mHasLiveBoard;
+    size_t         mTimetableSize; // bytes in the timetable buffer, 0 when none
+    int32_t        mTimetableDaysLeft;
     uint32_t       mTicks;
 
     // The kernel redraws an image only when its buffer pointer changes, so a

@@ -1,5 +1,6 @@
 #include "Service.hpp"
 
+#include <cstdio>
 #include <cstring>
 #include <ctime>
 
@@ -26,6 +27,7 @@ uint8_t colorFor(Transit::Action action)
         case Transit::Action::Wait:     return GlanceColor_t::GLANCE_COLOR_WHITE;
         case Transit::Action::TooLate:  return GlanceColor_t::GLANCE_COLOR_YELLOW_DARK;
         case Transit::Action::Stale:    return GlanceColor_t::GLANCE_COLOR_BROWN;
+        case Transit::Action::Expired:  return GlanceColor_t::GLANCE_COLOR_BROWN;
         default:                        return GlanceColor_t::GLANCE_COLOR_GRAY;
     }
 }
@@ -48,6 +50,27 @@ static_assert(MODE_BUS_WIDTH == MODE_TRAM_WIDTH && MODE_BUS_WIDTH == MODE_METRO_
               MODE_BUS_HEIGHT == MODE_TRAIN_HEIGHT && MODE_BUS_HEIGHT == MODE_FERRY_HEIGHT,
               "mode icons must have the same size");
 
+// The timetable stays in memory while the glance is open; the next departures
+// are worked out from it every few seconds.
+char sTimetable[Transit::kMaxTimetableSize];
+
+// Read a whole file into @p buffer. False if it is missing, too large or unreadable.
+bool readFile(const SDK::Kernel& kernel, const char* name, char* buffer, size_t capacity, size_t& size)
+{
+    auto file = kernel.fs.file(name);
+    if (!file || !file->exist() || !file->open()) {
+        return false;
+    }
+    size = file->size();
+    size_t read = 0;
+    const bool ok = size <= capacity && file->read(buffer, size, read) && read == size;
+    file->close();
+    if (!ok) {
+        LOG_WARNING("Cannot read %s (%u bytes)\n", name, static_cast<unsigned>(size));
+    }
+    return ok;
+}
+
 } // namespace
 
 Service::Service(SDK::Kernel& kernel)
@@ -66,6 +89,11 @@ Service::Service(SDK::Kernel& kernel)
     , mSettings(Transit::defaultSettings())
     , mBoard{}
     , mHasBoard(false)
+    , mBoardFromTimetable(false)
+    , mLiveBoard{}
+    , mHasLiveBoard(false)
+    , mTimetableSize(0)
+    , mTimetableDaysLeft(0)
     , mTicks(0)
     , mBadgePixels{}
     , mBadgeBuffer(0)
@@ -99,6 +127,7 @@ void Service::run()
                 if (configGui()) {
                     createGuiControls();
                     loadSettings();
+                    loadTimetable();
                     reloadBoard();
                     refresh();
                 } else {
@@ -230,33 +259,65 @@ void Service::loadSettings()
              static_cast<int>(mSettings.staleMinutes));
 }
 
-void Service::reloadBoard()
+void Service::loadTimetable()
 {
-    auto file = mKernel.fs.file(Transit::kFileName);
-    if (!file || !file->exist() || !file->open()) {
-        return;
+    size_t size = 0;
+    mTimetableSize = readFile(mKernel, Transit::kTimetableFile, sTimetable, sizeof(sTimetable), size)
+                         ? size : 0;
+    if (mTimetableSize > 0) {
+        LOG_INFO("Timetable: %u bytes\n", static_cast<unsigned>(mTimetableSize));
     }
+}
 
+bool Service::readLiveBoard()
+{
     static char buffer[Transit::kMaxFileSize];
-    size_t read = 0;
-    const size_t size = file->size();
-    const bool ok = size <= sizeof(buffer) && file->read(buffer, size, read) && read == size;
-    file->close();
-    if (!ok) {
-        LOG_WARNING("Cannot read %s (%u bytes)\n", Transit::kFileName, static_cast<unsigned>(size));
-        return;
+    size_t size = 0;
+    if (!readFile(mKernel, Transit::kFileName, buffer, sizeof(buffer), size)) {
+        return false;
     }
-
     // A failed parse (e.g. a transfer in progress) keeps the last good board.
     Transit::Board board{};
-    const Transit::ParseResult result = Transit::parseBoard(buffer, read, board);
+    const Transit::ParseResult result = Transit::parseBoard(buffer, size, board);
     if (result != Transit::ParseResult::Ok) {
         LOG_WARNING("Ignoring %s: error %d\n", Transit::kFileName, static_cast<int>(result));
-        return;
+        return false;
     }
     Transit::applySettings(mSettings, board);
-    mBoard = board;
-    mHasBoard = true;
+    mLiveBoard = board;
+    mHasLiveBoard = true;
+    return true;
+}
+
+void Service::reloadBoard()
+{
+    readLiveBoard();
+
+    // Fresh real-time data first, then the timetable, then old real-time data.
+    const int64_t now = static_cast<int64_t>(std::time(nullptr));
+    const bool liveFresh = mHasLiveBoard &&
+                           now - mLiveBoard.generatedAt <= Transit::staleAfterSec(mSettings);
+    if (!liveFresh && mTimetableSize > 0) {
+        Transit::Board board{};
+        Transit::TimetableInfo info{};
+        const Transit::TimetableResult result =
+            Transit::timetableBoard(sTimetable, mTimetableSize, now, board, &info);
+        if (result == Transit::TimetableResult::Ok) {
+            Transit::applySettings(mSettings, board, true);
+            mBoard = board;
+            mHasBoard = true;
+            mBoardFromTimetable = true;
+            mTimetableDaysLeft = info.daysLeft;
+            return;
+        }
+        LOG_WARNING("Ignoring %s: error %d\n", Transit::kTimetableFile, static_cast<int>(result));
+        mTimetableSize = 0;  // do not parse a broken file every few seconds
+    }
+    if (mHasLiveBoard) {
+        mBoard = mLiveBoard;
+        mHasBoard = true;
+        mBoardFromTimetable = false;
+    }
 }
 
 void Service::refresh()
@@ -268,6 +329,17 @@ void Service::refresh()
     char place[GLANCE_TEXT_SIZE];
     char value[GLANCE_TEXT_SIZE];
     Transit::formatGlance(board, advice, place, sizeof(place), value, sizeof(value));
+
+    // A timetable about to run out takes the direction's place, so the rider
+    // copies a new one in time.
+    if (board != nullptr && mBoardFromTimetable && !board->expired &&
+        mTimetableDaysLeft <= Transit::kTimetableWarnDays) {
+        if (mTimetableDaysLeft <= 0) {
+            std::snprintf(place, sizeof(place), "Update today");
+        } else {
+            std::snprintf(place, sizeof(place), "Update in %dd", static_cast<int>(mTimetableDaysLeft));
+        }
+    }
 
     // The badge shows the advised departure's line, which may be a variant.
     char line[Transit::kLineSize] = "";

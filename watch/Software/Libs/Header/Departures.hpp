@@ -4,6 +4,8 @@
 #include <cstddef>
 #include <cstdint>
 
+namespace SDK { class JsonStreamReader; }
+
 // Departure board sent by the companion apps (docs/departures-file.md) and the
 // logic that turns it into an instruction for the rider. No kernel dependency,
 // so it is unit-tested on the PC.
@@ -46,6 +48,7 @@ struct Board {
     int32_t   bufferSec;
     Departure departures[kMaxDepartures];  // sorted by time
     size_t    count;
+    bool      expired;  // from a timetable whose last day has passed
 };
 
 enum class ParseResult {
@@ -59,9 +62,14 @@ enum class ParseResult {
 /// Parse a departures file. @p out is only written when the result is Ok.
 ParseResult parseBoard(const char* data, size_t len, Board& out);
 
+/// Read the fields a departures file and a timetable share: line (required),
+/// mode, stop, direction and colours. Returns false without a line.
+bool readBoardHeader(const SDK::JsonStreamReader& json, Board& board);
+
 enum class Action {
     NoData,     // nothing usable has been received
     Stale,      // data too old to tell the rider to leave
+    Expired,    // the timetable has run out: copy a new one to the watch
     NoService,  // no departure after now
     TooLate,    // upcoming departures exist, none can be reached in time
     LeaveNow,

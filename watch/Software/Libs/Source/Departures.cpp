@@ -149,6 +149,19 @@ void copyUtf8(char* dst, size_t dstSize, const char* src, size_t srcLen)
     dst[n] = '\0';
 }
 
+bool readBoardHeader(const SDK::JsonStreamReader& json, Board& board)
+{
+    if (!readString(json, "line", board.line, sizeof(board.line))) {
+        return false;
+    }
+    board.mode = readMode(json);
+    readString(json, "stop", board.stop, sizeof(board.stop));
+    readString(json, "direction", board.direction, sizeof(board.direction));
+    readOptionalColor(json, "lineColor", board.hasLineColor, board.lineColor);
+    readOptionalColor(json, "lineTextColor", board.hasLineTextColor, board.lineTextColor);
+    return true;
+}
+
 ParseResult parseBoard(const char* data, size_t len, Board& out)
 {
     if (data == nullptr || len == 0 || len > kMaxFileSize) {
@@ -172,14 +185,9 @@ ParseResult parseBoard(const char* data, size_t len, Board& out)
     if (!json.get("generatedAt", board.generatedAt)) {
         return ParseResult::MissingField;
     }
-    if (!readString(json, "line", board.line, sizeof(board.line))) {
+    if (!readBoardHeader(json, board)) {
         return ParseResult::MissingField;
     }
-    board.mode = readMode(json);
-    readString(json, "stop", board.stop, sizeof(board.stop));
-    readString(json, "direction", board.direction, sizeof(board.direction));
-    readOptionalColor(json, "lineColor", board.hasLineColor, board.lineColor);
-    readOptionalColor(json, "lineTextColor", board.hasLineTextColor, board.lineTextColor);
 
     if (!readOptionalSeconds(json, "walkSec", kMaxWalkSec, board.walkSec) ||
         !readOptionalSeconds(json, "bufferSec", kMaxBufferSec, board.bufferSec)) {
@@ -234,6 +242,11 @@ Advice advise(const Board* board, int64_t now, int64_t staleAfterSec)
             advice.departureIndex = next;
             advice.departsInSec = board->departures[next].at - now;
         }
+        return advice;
+    }
+
+    if (board->expired) {
+        advice.action = Action::Expired;
         return advice;
     }
 
@@ -293,6 +306,9 @@ void formatGlance(const Board* board, const Advice& advice,
             } else {
                 std::snprintf(value, valueSize, "Old data");
             }
+            break;
+        case Action::Expired:
+            std::snprintf(value, valueSize, "Timetable expired");
             break;
         case Action::NoService:
             std::snprintf(value, valueSize, "No departures");

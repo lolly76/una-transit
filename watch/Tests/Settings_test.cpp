@@ -83,3 +83,11 @@ TEST(Settings, EmptyOrMalformedColourKeepsTheNetworks)
         EXPECT_EQ(b.lineColor, 0x1D) << text;
     }
 }
+
+TEST(Settings, TimetableAlwaysTakesTheRiderTimes)
+{
+    Board b{};
+    applySettings(defaultSettings(), b, true);
+    EXPECT_EQ(b.walkSec, 300);
+    EXPECT_EQ(b.bufferSec, 60);
+}

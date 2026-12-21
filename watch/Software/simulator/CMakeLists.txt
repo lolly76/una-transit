@@ -54,6 +54,31 @@ if(BUILD_TESTING)
         PASS_REGULAR_EXPRESSION "Settings loaded: walk 2, margin 0"
         ENVIRONMENT "SDL_VIDEODRIVER=dummy" TIMEOUT 15)
 
+    # Scheduled departures from a timetable made from a synthetic GTFS feed, with
+    # no departures file: 60 days, then 2 days (the glance asks for a new one).
+    set(MINI_GTFS "${CMAKE_CURRENT_SOURCE_DIR}/../../../tools/tests/mini_gtfs.py")
+    set(MAKE_TIMETABLE "${CMAKE_CURRENT_SOURCE_DIR}/../../../tools/make_timetable.py")
+    add_test(NAME UnaTransitSeed_gtfs
+        COMMAND ${Python3_EXECUTABLE} ${MINI_GTFS} --out "${CMAKE_CURRENT_BINARY_DIR}/mini-gtfs")
+    set_tests_properties(UnaTransitSeed_gtfs PROPERTIES FIXTURES_SETUP gtfs)
+    foreach(days 60 2)
+        set(fs_root "${CMAKE_CURRENT_BINARY_DIR}/fs-timetable-${days}")
+        add_test(NAME UnaTransitSeed_timetable_${days}
+            COMMAND ${Python3_EXECUTABLE} ${MAKE_TIMETABLE} "${CMAKE_CURRENT_BINARY_DIR}/mini-gtfs"
+                    --line T1 --line T1b --from Gare --to Plage --days ${days}
+                    --out "${fs_root}/timetable.json")
+        set_tests_properties(UnaTransitSeed_timetable_${days} PROPERTIES
+            FIXTURES_REQUIRED gtfs FIXTURES_SETUP fs_timetable_${days})
+        add_test(NAME UnaTransitGlance_timetable_${days}
+            COMMAND UnaTransitSimulator --duration-ms 2500 --fs-root "${fs_root}"
+                    --screenshot "${CMAKE_CURRENT_BINARY_DIR}/glance-timetable-${days}.bmp")
+        set_tests_properties(UnaTransitGlance_timetable_${days} PROPERTIES
+            FIXTURES_REQUIRED fs_timetable_${days}
+            PASS_REGULAR_EXPRESSION "Timetable: [0-9]+ bytes"
+            FAIL_REGULAR_EXPRESSION "Ignoring timetable"
+            ENVIRONMENT "SDL_VIDEODRIVER=dummy" TIMEOUT 15)
+    endforeach()
+
     # No file at all.
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fs-empty")
     add_test(NAME UnaTransitGlance_nodata

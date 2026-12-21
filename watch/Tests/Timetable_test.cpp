@@ -1,0 +1,139 @@
+#include <gtest/gtest.h>
+
+#include <string>
+
+#include "Timetable.hpp"
+
+using namespace Transit;
+
+namespace
+{
+
+constexpr int64_t kMidnightUtc = 1797811200;   // 2026-12-21 00:00 UTC, a Monday
+constexpr int64_t kEightParis  = 1797836400;   // 2026-12-21 08:00 in Paris (UTC+1)
+
+// Monday and Wednesday run pattern a, Tuesday b, Thursday nothing.
+// Pattern a: 08:00, 08:10 and 01:00 after midnight (25:00), the last on C3b.
+const std::string kTable = R"({
+  "schema": 1, "generatedAt": 1, "line": "C3", "mode": "bus", "lineColor": "3FA435",
+  "stop": "P. de Justice", "direction": "Amiral Mouchez", "lines": ["C3", "C3b"],
+  "lineColors": ["3FA435", "E2001A"],
+  "firstDay": 20261221, "days": "aba.",
+  "utcOffsets": [[1797721200, 3600]],
+  "patterns": [ {"t": [28800, 29400, 90000], "l": [0, 0, 1]}, {"t": [36000]} ]
+})";
+
+TimetableResult load(const std::string& json, int64_t now, Board& board, TimetableInfo* info = nullptr)
+{
+    return timetableBoard(json.data(), json.size(), now, board, info);
+}
+
+} // namespace
+
+TEST(Timetable, ConvertsDates)
+{
+    int64_t days = 0;
+    ASSERT_TRUE(daysFromYmd(19700101, days));
+    EXPECT_EQ(days, 0);
+    ASSERT_TRUE(daysFromYmd(20261221, days));
+    EXPECT_EQ(days, 20808);
+    ASSERT_TRUE(daysFromYmd(20000229, days));
+    EXPECT_EQ(days, 11016);
+    EXPECT_FALSE(daysFromYmd(20261301, days));
+    EXPECT_FALSE(daysFromYmd(0, days));
+}
+
+TEST(Timetable, NextDeparturesInLocalTime)
+{
+    Board b{};
+    TimetableInfo info{};
+    ASSERT_EQ(load(kTable, kMidnightUtc + 3600, b, &info), TimetableResult::Ok);  // 02:00 in Paris
+    EXPECT_STREQ(b.line, "C3");
+    EXPECT_STREQ(b.direction, "Amiral Mouchez");
+    EXPECT_TRUE(b.hasLineColor);
+    EXPECT_FALSE(b.expired);
+    EXPECT_EQ(info.daysLeft, 3);
+    ASSERT_EQ(b.count, 4u);
+    EXPECT_EQ(b.departures[0].at, kEightParis);
+    EXPECT_FALSE(b.departures[0].live);
+    EXPECT_EQ(b.departures[1].at, kEightParis + 600);
+    // Monday's 25:00 is Tuesday 01:00, on the variant.
+    EXPECT_EQ(b.departures[2].at, kEightParis + 17 * 3600);
+    EXPECT_STREQ(b.departures[2].line, "C3b");
+    EXPECT_TRUE(b.departures[2].hasLineColor);
+    EXPECT_EQ(b.departures[2].lineColor, 0x30);
+    // Then Tuesday's pattern b at 10:00.
+    EXPECT_EQ(b.departures[3].at, kEightParis + 26 * 3600);
+    EXPECT_STREQ(b.departures[3].line, "");
+}
+
+TEST(Timetable, AfterMidnightBelongsToYesterday)
+{
+    // Tuesday 00:30 in Paris: Monday's 25:00 bus is still to come.
+    Board b{};
+    ASSERT_EQ(load(kTable, kEightParis + 16 * 3600 + 1800, b), TimetableResult::Ok);
+    ASSERT_GE(b.count, 1u);
+    EXPECT_EQ(b.departures[0].at, kEightParis + 17 * 3600);
+}
+
+TEST(Timetable, NoServiceDayAndExpiry)
+{
+    Board b{};
+    // Thursday noon: no service that day, nothing after (last day).
+    const int64_t thursdayNoon = kEightParis + 3 * 86400 + 4 * 3600;
+    ASSERT_EQ(load(kTable, thursdayNoon, b), TimetableResult::Ok);
+    EXPECT_EQ(b.count, 0u);
+    EXPECT_FALSE(b.expired);
+    EXPECT_EQ(advise(&b, thursdayNoon).action, Action::NoService);
+
+    // Friday: past the last day.
+    TimetableInfo info{};
+    ASSERT_EQ(load(kTable, thursdayNoon + 86400, b, &info), TimetableResult::Ok);
+    EXPECT_TRUE(b.expired);
+    EXPECT_EQ(info.daysLeft, -1);
+    const Advice a = advise(&b, thursdayNoon + 86400);
+    EXPECT_EQ(a.action, Action::Expired);
+    char place[32];
+    char value[32];
+    formatGlance(&b, a, place, sizeof(place), value, sizeof(value));
+    EXPECT_STREQ(value, "Timetable expired");
+}
+
+TEST(Timetable, NeverStale)
+{
+    Board b{};
+    const int64_t now = kEightParis - 3600;
+    ASSERT_EQ(load(kTable, now, b), TimetableResult::Ok);
+    b.walkSec = 300;
+    EXPECT_EQ(advise(&b, now).action, Action::Wait);
+}
+
+TEST(Timetable, FollowsTheClockChange)
+{
+    // 2027-03-28: Paris moves from UTC+1 to UTC+2 at 01:00 UTC.
+    const std::string table = R"({"schema":1,"line":"T","firstDay":20270328,"days":"a",)"
+                              R"("utcOffsets":[[1806109200,3600],[1806195600,7200]],)"
+                              R"("patterns":[{"t":[5400,28800]}]})";
+    Board b{};
+    ASSERT_EQ(load(table, 1806109200 + 3600, b), TimetableResult::Ok);
+    ASSERT_EQ(b.count, 2u);
+    EXPECT_EQ(b.departures[0].at, 1806193800);  // 01:30, still winter time
+    EXPECT_EQ(b.departures[1].at, 1806213600);  // 08:00 summer time
+}
+
+TEST(Timetable, RejectsBadFiles)
+{
+    Board b{};
+    b.count = 3;
+    EXPECT_EQ(load("not json", 0, b), TimetableResult::InvalidJson);
+    EXPECT_EQ(load(R"({"schema":2})", 0, b), TimetableResult::UnsupportedSchema);
+    EXPECT_EQ(load(R"({"schema":1,"line":"C3"})", 0, b), TimetableResult::MissingField);
+    EXPECT_EQ(load(R"({"schema":1,"line":"C3","firstDay":20261399,"days":"a",)"
+                   R"("utcOffsets":[[0,0]],"patterns":[]})", 0, b),
+              TimetableResult::InvalidValue);
+    // A day letter with no pattern behind it.
+    EXPECT_EQ(load(R"({"schema":1,"line":"C3","firstDay":20261221,"days":"c",)"
+                   R"("utcOffsets":[[0,3600]],"patterns":[{"t":[1]}]})", kMidnightUtc, b),
+              TimetableResult::InvalidValue);
+    EXPECT_EQ(b.count, 3u);  // untouched
+}

@@ -55,7 +55,9 @@ hand, write it into an empty folder and open the simulator window:
 python3 tools/make_departures.py --scenario leave --out /tmp/una-fs/departures.json && build/watch-sim/bin/UnaTransitSimulator --fs-root /tmp/una-fs
 ```
 
-Scenarios: `wait`, `leave`, `toolate`, `variant`, `stale`, `none`. To try the rider settings,
+Scenarios: `wait`, `leave`, `toolate`, `variant`, `stale`, `none`. A timetable works the same
+way: write `timetable.json` with `tools/make_timetable.py` ([timetable file](../docs/timetable-file.md))
+into the folder. `tools/tests/mini_gtfs.py` writes a synthetic GTFS feed to try it on. To try the rider settings,
 copy `watch/samples/app_config.json` into the same folder and edit it
 ([docs/settings.md](../docs/settings.md)); the glance reads it when it opens.
 

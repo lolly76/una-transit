@@ -34,13 +34,14 @@ python3 "$UNA_SDK/Utilities/Scripts/app_packer/min_kernel_version.py" --check "$
 python3 "$UNA_SDK/Utilities/Scripts/app_packer/validate_app_config.py" --check "$manifest" \
     --check-bounds "$root/watch/Software/Libs/Source/AppConfigFields.cpp"
 
-# 2. Unit tests and simulator.
+# 2. Unit tests, simulator and timetable tool tests.
 cmake -S watch/Tests -B build/watch-tests -DCMAKE_BUILD_TYPE=Debug
 cmake --build build/watch-tests -j
 ctest --test-dir build/watch-tests --output-on-failure
 cmake -S watch/Software/simulator -B build/watch-sim
 cmake --build build/watch-sim -j
 ctest --test-dir build/watch-sim --output-on-failure
+python3 -m unittest discover tools/tests
 
 # 3. Watch build from scratch.
 rm -rf build/watch-app "watch/Output/$binary"

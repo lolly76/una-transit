@@ -17,12 +17,12 @@ Settings defaultSettings()
     return s;
 }
 
-void applySettings(const Settings& settings, Board& board)
+void applySettings(const Settings& settings, Board& board, bool fromTimetable)
 {
-    if (settings.hasWalk) {
+    if (settings.hasWalk || fromTimetable) {
         board.walkSec = settings.walkMinutes * 60;
     }
-    if (settings.hasBuffer) {
+    if (settings.hasBuffer || fromTimetable) {
         board.bufferSec = settings.bufferMinutes * 60;
     }
 

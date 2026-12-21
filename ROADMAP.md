@@ -27,10 +27,11 @@
 
 ## 3. Scheduled departures for any line
 
-- Write a timetable tool that runs on any computer (Python, no phone): it reads an operator's GTFS feed, keeps the rider's stops and directions, and writes a compact timetable file with its service calendar.
-- Copy the timetable file to the watch over USB; the watch mounts as a drive on Windows, macOS and Linux. Later, the UNA app can deliver it (milestone 5).
-- On the watch, compute the next departures for today's service day, including services after midnight, holidays and no service. Mark every departure as scheduled, never live, and warn when the timetable is about to expire.
-- Test both directions of the pilot commute (C3 between Palais de Justice and Amiral Mouchez, in Le Havre) and at least one line of another mode, such as a tram. At a glance, the rider should know whether to leave now or wait.
+- Write a timetable tool that runs on any computer (Python, no phone): it reads an operator's GTFS feed, keeps the rider's stops and directions, and writes a compact timetable file with its service calendar. *Done: [`tools/make_timetable.py`](tools/make_timetable.py), [timetable file](docs/timetable-file.md).*
+- Copy the timetable file to the watch over USB; the watch mounts as a drive on Windows, macOS and Linux. Later, the UNA app can deliver it (milestone 5). *Documented; not yet tried on a watch.*
+- On the watch, compute the next departures for today's service day, including services after midnight, holidays and no service. Mark every departure as scheduled, never live, and warn when the timetable is about to expire. *Done, including clock changes.*
+- Test both directions of the pilot commute (C3 between P. de Justice and Amiral Mouchez, in Le Havre) and at least one line of another mode, such as a tram. *Done in the simulator with the LiA feed of 20 December 2026 (C3 both ways, tram A): the watch's departures match the feed's. Still to check on a watch, on the way home.*
+- Let the rider pick the stop and direction in the UNA app, from the stops of the timetable on the watch. The UNA app cannot read the timetable today, so for now they are chosen when the timetable is made.
 
 ## 4. Home or work direction without a phone
 
@@ -59,6 +60,8 @@
 - Release a beta when setup is repeatable without help, the timetable tool works on Windows, macOS and Linux, and the difference between scheduled and live times is clear to riders.
 
 ## Dependencies and references
+
+- The LiA network (Le Havre) publishes its GTFS timetables and GTFS-RT real-time feeds (trip updates, vehicle positions, alerts) as open data on [transport.data.gouv.fr](https://transport.data.gouv.fr/datasets/reseau-urbain-lia). The real-time feeds are a candidate source for milestone 5 and for service alerts.
 
 The UNA app installs watch apps and edits their settings on Android and iOS. Operators publish scheduled timetables as GTFS open data. Real time depends on a relay in the UNA app (not available yet) and on Transit's coverage, permissions and quotas.
 
