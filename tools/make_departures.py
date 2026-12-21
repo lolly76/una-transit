@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Write a sample departures file (docs/departures-file.md) with times relative to now.
 
-Used to seed the watch simulator and, until the companions exist, to put a known file
-on a watch over BLE.
+Used to seed the watch simulator and to put a known file on a watch, over USB or BLE.
 
     python3 tools/make_departures.py --scenario wait --out /tmp/fs/departures.json
 """

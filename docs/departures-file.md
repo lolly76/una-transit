@@ -1,7 +1,8 @@
 # Departures file (schema 1)
 
-The Android and iOS companions send departures to the watch as one small JSON file. Both
-companions must write exactly this format, so the watch app has a single parser. The watch
+The watch glance reads its departures from one small JSON file. Whatever produces it (the
+watch's own timetable lookup, a relay in the UNA app, or a tool during development) writes
+exactly this format, so the glance has a single parser. The watch
 code that reads it is `watch/Software/Libs/Source/Departures.cpp`; its tests in
 `watch/Tests/` are the reference for edge cases.
 
@@ -13,7 +14,7 @@ code that reads it is `watch/Software/Libs/Source/Departures.cpp`; its tests in
 | Inside the watch app | `departures.json` |
 | Watch simulator | `<fs-root>/departures.json` |
 
-`<AppDir>` is the app's directory, created when the companion installs the `.uapp`.
+`<AppDir>` is the app's directory, created when the UNA app installs the `.uapp`.
 
 ### Writing without a torn read
 
@@ -44,7 +45,7 @@ board.
 | Field | Type | Required | Meaning |
 |---|---|---|---|
 | `schema` | int | yes | Always `1`. The watch rejects any other value. |
-| `generatedAt` | int | yes | When the companion received the data from the Transit API, in Unix seconds (UTC). The watch measures data age from this value, not from when the file arrived. |
+| `generatedAt` | int | yes | When the data was obtained from its source, in Unix seconds (UTC). The watch measures data age from this value, not from when the file arrived. |
 | `line` | string | yes | Line short name, as supplied by the operator (`C3`). Up to 7 bytes. |
 | `stop` | string | no | Boarding stop name, as supplied by the operator. Up to 31 bytes. |
 | `direction` | string | no | Headsign or direction, as supplied by the operator. Up to 31 bytes. |

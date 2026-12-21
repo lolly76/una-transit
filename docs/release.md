@@ -44,6 +44,7 @@ simulator screenshots in `build/watch-sim/glance-*.bmp` can be converted to PNG 
 
 ## What the store does not cover
 
-The glance only shows departures that a companion app writes to
-`/Apps/<AppDir>/departures.json` over BLE. Without the Android or iOS companion it shows
-`No data yet`, so a public release only makes sense once a companion is available.
+Today the glance only shows departures from a `departures.json` file placed in its folder
+(by USB, or over BLE during development). Until the watch computes departures from a
+timetable (roadmap milestone 3) it shows `No data yet`, so a public release only makes
+sense after that.
