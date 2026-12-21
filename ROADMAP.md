@@ -26,6 +26,8 @@ The comparisons read GTFS times from noon minus 12 hours, as the watch does sinc
 
 ### Before public release
 
+Version 0.1.0 goes to the store before these checks, tested in the simulator only. Its store page says it has not been tried on a watch. The checks below come before the next release.
+
 - [x] Resolve and retest wrong-direction advice after a corrupt return file [#50](https://github.com/lolly76/una-transit/issues/50), the hidden direction during renewal warnings [#51](https://github.com/lolly76/una-transit/issues/51), and the loss of walking time on malformed input [#52](https://github.com/lolly76/una-transit/issues/52). Work through the other open defects in the order of the [fix plan](#fix-plan). *Done in [#54](https://github.com/lolly76/una-transit/pull/54) and [#55](https://github.com/lolly76/una-transit/pull/55), retested on 6af3667 (table above). The battery measurement for [#14](https://github.com/lolly76/una-transit/issues/14) moves to the hardware check below.*
 - [ ] Install the build on a physical UNA Watch. Check the display, USB and BLE file transfers, reconnection, battery use and stability over several days. Investigate SDK and linker warnings during hardware validation.
 - [ ] Verify installation and settings through the official UNA app on both Android and iOS.
@@ -130,8 +132,8 @@ A fix that can only be confirmed on a watch (display, transfers, battery) stays 
 ## 7. Prepare for distribution
 
 - Ask another rider in a second city to set up their line from their operator's GTFS without changing the code.
-- Measure battery use with the glance open and with the timetable lookups. Review the operators' open-data licences and display terms, and the Transit API terms if real time is added.
-- Distribute the watch app through the UNA app store (see [docs/release.md](docs/release.md)). Consider listing the open-source code under the SDK's Community Apps.
+- Measure battery use with the glance open and with the timetable lookups. Review the operators' open-data licences and display terms, and the Transit API terms if real time is added. *Licences of the LiA and Twisto feeds reviewed on 21 December 2026: [docs/data-licences.md](docs/data-licences.md).*
+- Distribute the watch app through the UNA app store (see [docs/release.md](docs/release.md)). Consider listing the open-source code under the SDK's Community Apps. *Store texts and preview images: [store/listing.md](store/listing.md).*
 - Release a beta when setup is repeatable without help, the timetable tool works on Windows, macOS and Linux, and the difference between scheduled and live times is clear to riders.
 
 ## Dependencies and references
