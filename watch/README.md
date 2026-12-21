@@ -7,7 +7,7 @@ The glance calculates when to leave using [offline timetables](../docs/timetable
 | `Software/Libs/Source/Departures.cpp` | Parsing and leave-time logic, no kernel dependency |
 | `Software/Libs/Source/Service.cpp` | Glance service: reloads the file every 5 s, updates the text every tick |
 | `Software/App/UnaTransit-CMake/` | `.uapp` build for the watch |
-| `Software/simulator/` | Desktop simulator and one screenshot test per glance state |
+| `Software/simulator/` | Desktop simulator and one test per glance state, checking the text shown and saving a screenshot |
 | `Tests/` | Host unit tests (GoogleTest) |
 | `samples/departures.json` | Example file |
 | `app-manifest.json`, `Resources/` | Store manifest and icons. `mode_*.png` are the glance's vehicle pictograms, drawn by `tools/make_mode_icons.py` and converted to `Software/Libs/Header/ModeIcons.h` with the SDK's `png2abgr2222.py` (see the script) |

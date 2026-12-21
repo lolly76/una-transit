@@ -483,6 +483,7 @@ void Service::showAdvice(const char* value, uint8_t color, const char* altLine, 
         mAltBadgeText.invalidate();
         mAltText.hide();
         mAltText.invalidate();
+        LOG_INFO("Advice: %s\n", value);
         return;
     }
 
@@ -522,6 +523,7 @@ void Service::showAdvice(const char* value, uint8_t color, const char* altLine, 
                  {static_cast<uint16_t>(layout.altTextWidth + 4), kTextH})
         .setText(alt);
     mAltText.show();
+    LOG_INFO("Advice: %s | %s%s%s\n", value, altLine, altLine[0] != '\0' ? " " : "", alt);
 }
 
 void Service::showTitle(const char* line, const char* place, uint8_t badgeColor, uint8_t badgeText)
@@ -563,6 +565,8 @@ void Service::showTitle(const char* line, const char* place, uint8_t badgeColor,
     // A few pixels of slack: the simulator draws a slightly wider font.
     mPlace.pos({static_cast<uint16_t>(kMarginX + layout.textX), textY}, {static_cast<uint16_t>(textW + 4), kTextH})
         .setText(text);
+    // The simulator tests read these two log lines to check what is on screen.
+    LOG_INFO("Title: %s%s%s\n", line, line[0] != '\0' ? " " : "", text);
 }
 
 void Service::sendUpdate()

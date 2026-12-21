@@ -20,20 +20,47 @@ include(CTest)
 if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     set(MAKE_DEPARTURES "${CMAKE_CURRENT_SOURCE_DIR}/../../../tools/make_departures.py")
+    set(CHECK_GLANCE "${CMAKE_CURRENT_SOURCE_DIR}/check_glance.py")
 
-    # One run per glance state, each against its own file system root.
-    foreach(scenario wait leave variant stale none)
+    # Run the glance against a file system root, save a screenshot and check the
+    # title and instruction it logged: every EXPECT regex must match, no REJECT may.
+    function(add_glance_test name fs_root)
+        cmake_parse_arguments(ARG "" "FIXTURE" "EXPECT;REJECT" ${ARGN})
+        set(checks "")
+        foreach(pattern IN LISTS ARG_EXPECT)
+            list(APPEND checks --expect "${pattern}")
+        endforeach()
+        foreach(pattern IN LISTS ARG_REJECT)
+            list(APPEND checks --reject "${pattern}")
+        endforeach()
+        add_test(NAME UnaTransitGlance_${name}
+            COMMAND ${Python3_EXECUTABLE} ${CHECK_GLANCE} ${checks} --
+                    $<TARGET_FILE:UnaTransitSimulator> --duration-ms 2500 --fs-root "${fs_root}"
+                    --screenshot "${CMAKE_CURRENT_BINARY_DIR}/glance-${name}.bmp")
+        set_tests_properties(UnaTransitGlance_${name} PROPERTIES
+            ENVIRONMENT "SDL_VIDEODRIVER=dummy" TIMEOUT 15)
+        if(ARG_FIXTURE)
+            set_tests_properties(UnaTransitGlance_${name} PROPERTIES FIXTURES_REQUIRED ${ARG_FIXTURE})
+        endif()
+    endfunction()
+
+    # One run per glance state, each against its own file system root. The
+    # minutes allow for the second or two the run takes (make_departures.py
+    # gives the times of each scenario).
+    set(expect_wait    "Advice: Leave in [34] min \\| 1[56] min")
+    set(expect_leave   "Advice: Leave now \\| 1[34] min")
+    set(expect_toolate "Advice: Next in [12] min \\| [45] min")
+    set(expect_variant "Advice: Leave in [34] min \\| C3b 1[89]")
+    set(expect_stale   "Advice: [67] min\\? old data")
+    set(expect_none    "Advice: No departures")
+    foreach(scenario wait leave toolate variant stale none)
         set(fs_root "${CMAKE_CURRENT_BINARY_DIR}/fs-${scenario}")
         add_test(NAME UnaTransitSeed_${scenario}
             COMMAND ${Python3_EXECUTABLE} ${MAKE_DEPARTURES} --scenario ${scenario} --line-color 3FA435
                     --out "${fs_root}/departures.json")
         set_tests_properties(UnaTransitSeed_${scenario} PROPERTIES FIXTURES_SETUP fs_${scenario})
-        add_test(NAME UnaTransitGlance_${scenario}
-            COMMAND UnaTransitSimulator --duration-ms 2500 --fs-root "${fs_root}"
-                    --screenshot "${CMAKE_CURRENT_BINARY_DIR}/glance-${scenario}.bmp")
-        set_tests_properties(UnaTransitGlance_${scenario} PROPERTIES
-            FIXTURES_REQUIRED fs_${scenario}
-            ENVIRONMENT "SDL_VIDEODRIVER=dummy" TIMEOUT 15)
+        add_glance_test(${scenario} "${fs_root}" FIXTURE fs_${scenario}
+            EXPECT "Title: C3 Amiral Mouchez" "${expect_${scenario}}")
     endforeach()
 
     # Rider settings from the UNA app: 2 min walk, red badge, no next departure.
@@ -46,13 +73,9 @@ if(BUILD_TESTING)
                 --out "${fs_root}/departures.json")
     set_tests_properties(UnaTransitSeed_settings UnaTransitSeed_settings_departures
         PROPERTIES FIXTURES_SETUP fs_settings)
-    add_test(NAME UnaTransitGlance_settings
-        COMMAND UnaTransitSimulator --duration-ms 2500 --fs-root "${fs_root}"
-                --screenshot "${CMAKE_CURRENT_BINARY_DIR}/glance-settings.bmp")
-    set_tests_properties(UnaTransitGlance_settings PROPERTIES
-        FIXTURES_REQUIRED fs_settings
-        PASS_REGULAR_EXPRESSION "Settings loaded: walk 2, margin 0"
-        ENVIRONMENT "SDL_VIDEODRIVER=dummy" TIMEOUT 15)
+    add_glance_test(settings "${fs_root}" FIXTURE fs_settings
+        EXPECT "Settings loaded: walk 2, margin 0" "Advice: Leave in [78] min"
+        REJECT "Advice: [^\\n]*\\|")
 
     # Scheduled departures from a timetable made from a synthetic GTFS feed, with
     # no departures file: 60 days, then 2 days (the glance asks for a new one).
@@ -61,6 +84,8 @@ if(BUILD_TESTING)
     add_test(NAME UnaTransitSeed_gtfs
         COMMAND ${Python3_EXECUTABLE} ${MINI_GTFS} --out "${CMAKE_CURRENT_BINARY_DIR}/mini-gtfs")
     set_tests_properties(UnaTransitSeed_gtfs PROPERTIES FIXTURES_SETUP gtfs)
+    set(title_60 "Title: T1b? Plage")
+    set(title_2  "Title: T1b? Update in 1d")
     foreach(days 60 2)
         set(fs_root "${CMAKE_CURRENT_BINARY_DIR}/fs-timetable-${days}")
         add_test(NAME UnaTransitSeed_timetable_${days}
@@ -69,14 +94,9 @@ if(BUILD_TESTING)
                     --out "${fs_root}/timetable.json")
         set_tests_properties(UnaTransitSeed_timetable_${days} PROPERTIES
             FIXTURES_REQUIRED gtfs FIXTURES_SETUP fs_timetable_${days})
-        add_test(NAME UnaTransitGlance_timetable_${days}
-            COMMAND UnaTransitSimulator --duration-ms 2500 --fs-root "${fs_root}"
-                    --screenshot "${CMAKE_CURRENT_BINARY_DIR}/glance-timetable-${days}.bmp")
-        set_tests_properties(UnaTransitGlance_timetable_${days} PROPERTIES
-            FIXTURES_REQUIRED fs_timetable_${days}
-            PASS_REGULAR_EXPRESSION "Timetable: [0-9]+ bytes"
-            FAIL_REGULAR_EXPRESSION "Ignoring timetable"
-            ENVIRONMENT "SDL_VIDEODRIVER=dummy" TIMEOUT 15)
+        add_glance_test(timetable_${days} "${fs_root}" FIXTURE fs_timetable_${days}
+            EXPECT "Timetable: [0-9]+ bytes" "${title_${days}}" "Advice: (Leave|Next in)"
+            REJECT "Ignoring timetable")
     endforeach()
 
     # Way out and way back. The switch time is midnight, so the way back shows
@@ -85,12 +105,14 @@ if(BUILD_TESTING)
         set(fs_root "${CMAKE_CURRENT_BINARY_DIR}/fs-legs-${leg}")
         if(leg STREQUAL "back")
             set(swap false)
-            set(pass "Timetable: [0-9]+ bytes from timetable-return.json")
-            set(fail "Ignoring timetable")
+            set(file "timetable-return.json")
+            set(title "Title: T1b? Gare")
+            set(reject "Ignoring timetable")
         else()
             set(swap true)
-            set(pass "Timetable: [0-9]+ bytes from timetable.json")
-            set(fail "Ignoring timetable|from timetable-return.json")
+            set(file "timetable.json")
+            set(title "Title: T1b? Plage")
+            set(reject "Ignoring timetable" "from timetable-return.json")
         endif()
         file(WRITE "${fs_root}/app_config.json"
              "{\"schema\":1,\"values\":{\"returnFrom\":\"00:00\",\"swapLegs\":${swap}}}\n")
@@ -100,21 +122,13 @@ if(BUILD_TESTING)
                     --out "${fs_root}/timetable.json" --return-out "${fs_root}/timetable-return.json")
         set_tests_properties(UnaTransitSeed_legs_${leg} PROPERTIES
             FIXTURES_REQUIRED gtfs FIXTURES_SETUP fs_legs_${leg})
-        add_test(NAME UnaTransitGlance_legs_${leg}
-            COMMAND UnaTransitSimulator --duration-ms 2500 --fs-root "${fs_root}"
-                    --screenshot "${CMAKE_CURRENT_BINARY_DIR}/glance-legs-${leg}.bmp")
-        set_tests_properties(UnaTransitGlance_legs_${leg} PROPERTIES
-            FIXTURES_REQUIRED fs_legs_${leg}
-            PASS_REGULAR_EXPRESSION "${pass}"
-            FAIL_REGULAR_EXPRESSION "${fail}"
-            ENVIRONMENT "SDL_VIDEODRIVER=dummy" TIMEOUT 15)
+        add_glance_test(legs_${leg} "${fs_root}" FIXTURE fs_legs_${leg}
+            EXPECT "Timetable: [0-9]+ bytes from ${file}" "${title}" "Advice: (Leave|Next in)"
+            REJECT ${reject})
     endforeach()
 
     # No file at all.
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fs-empty")
-    add_test(NAME UnaTransitGlance_nodata
-        COMMAND UnaTransitSimulator --duration-ms 2500 --fs-root "${CMAKE_CURRENT_BINARY_DIR}/fs-empty"
-                --screenshot "${CMAKE_CURRENT_BINARY_DIR}/glance-nodata.bmp")
-    set_tests_properties(UnaTransitGlance_nodata PROPERTIES
-        ENVIRONMENT "SDL_VIDEODRIVER=dummy" TIMEOUT 15)
+    add_glance_test(nodata "${CMAKE_CURRENT_BINARY_DIR}/fs-empty"
+        EXPECT "Title: UNA Transit" "Advice: No data yet")
 endif()
