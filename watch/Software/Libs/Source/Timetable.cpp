@@ -352,4 +352,19 @@ TimetableResult timetableBoard(const char* data, size_t len, int64_t now, Board&
     return TimetableResult::Ok;
 }
 
+int64_t timetableGoodUntil(const Board& board, const TimetableInfo& info, int64_t now, int64_t leadSec)
+{
+    int64_t until = (floorDiv(now + info.utcOffset, 86400) + 1) * 86400 - info.utcOffset;
+    if (board.count > 0) {
+        const int64_t first = board.departures[0].at;
+        // Reachable while now <= first - lead; otherwise the board lists what is
+        // left after now, and changes when the first has gone.
+        const int64_t change = first - leadSec >= now ? first - leadSec + 1 : first;
+        if (change < until) {
+            until = change;
+        }
+    }
+    return until > now ? until : now + 1;
+}
+
 } // namespace Transit

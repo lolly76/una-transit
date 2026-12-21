@@ -354,3 +354,44 @@ TEST(Timetable, LineCodesDecodeJsonEscapes)
     EXPECT_STREQ(b.line, "T\xC3\xA9");
     EXPECT_STREQ(b.departures[0].line, "T\"b");
 }
+
+TEST(Timetable, ABoardIsKeptOnlyWhileItWouldComeOutTheSame)
+{
+    // Three days, 08:00, 08:20, 12:00 and 25:10, with a holiday in the middle.
+    const std::string table = R"({"schema":1,"line":"C3","firstDay":20261221,"days":"a.a",)"
+                              R"("utcOffsets":[[0,3600]],"patterns":[{"t":[28800,30000,43200,90600]}]})";
+    const auto same = [](const Board& a, const Board& b) {
+        if (a.count != b.count || a.expired != b.expired) {
+            return false;
+        }
+        for (size_t i = 0; i < a.count; ++i) {
+            if (a.departures[i].at != b.departures[i].at) {
+                return false;
+            }
+        }
+        return true;
+    };
+    for (const int64_t lead : {int64_t{0}, int64_t{360}, int64_t{7200}}) {
+        int recomputed = 0;
+        // From the day before to the day after, as the glance would: keep the board, then work it out again.
+        for (int64_t now = kMidnightUtc - 30 * 3600; now < kMidnightUtc + 4 * 86400;) {
+            Board kept{};
+            TimetableInfo info{};
+            ASSERT_EQ(timetableBoard(table.data(), table.size(), now, kept, &info, lead), TimetableResult::Ok);
+            const int64_t until = timetableGoodUntil(kept, info, now, lead);
+            ASSERT_GT(until, now);
+            ASSERT_LE(until, now + 86400);
+            // Unchanged at every moment tried inside the span, the last second included.
+            for (const int64_t at : {now + (until - now > 1 ? 1 : 0), now + (until - now) / 2, until - 1}) {
+                Board again{};
+                TimetableInfo later{};
+                ASSERT_EQ(timetableBoard(table.data(), table.size(), at, again, &later, lead), TimetableResult::Ok);
+                ASSERT_TRUE(same(kept, again)) << "lead " << lead << " now " << now << " at " << at;
+                ASSERT_EQ(info.daysLeft, later.daysLeft);
+            }
+            now = until;
+            ++recomputed;
+        }
+        EXPECT_LT(recomputed, 40) << lead;  // a handful a day, not one every five seconds
+    }
+}

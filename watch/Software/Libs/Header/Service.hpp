@@ -33,7 +33,7 @@ private:
     enum class TimetableState { None, Shown, Unreadable };
     TimetableState timetableBoardAt(int64_t now, Transit::Board& board, Transit::TimetableInfo& info);
     void markBroken(Transit::Leg leg);
-    void recheckBrokenLegs();
+    bool recheckBrokenLegs();  // true when a file's state changed
     void reloadBoard();
     bool readLiveBoard();
     void refresh();
@@ -55,6 +55,7 @@ private:
 
     // Glance ticks arrive at 10 Hz; re-read the file every 5 s.
     static constexpr uint32_t kReloadEveryTicks = 50;
+    static constexpr int64_t  kTimetableKeepMaxSec = 600;  // worked out again at least this often
     static constexpr uint32_t kRetryBrokenEvery = 6;  // reloads: a broken timetable is read again every 30 s
 
     const SDK::Kernel&       mKernel;
@@ -82,6 +83,15 @@ private:
     size_t           mBrokenSize[2];  // size of a broken file, to notice a new copy
     bool             mTimetableUnreadable;  // the timetable to show cannot be used
     int32_t        mTimetableDaysLeft;
+    // The board worked out from the timetable is kept until something can
+    // change it, instead of parsing the file again every few seconds.
+    Transit::Board mTimetableBoard;
+    int64_t        mTimetableGoodFrom;   // when it was worked out
+    int64_t        mTimetableGoodUntil;  // 0: work it out again
+    int32_t        mTimetableOffset;     // local time then, to watch for the change of leg
+    Transit::Leg   mTimetableWanted;     // the leg the time of day asked for then
+    size_t         mLiveSize;            // bytes of the departures file last parsed; SIZE_MAX: none
+    bool           mLiveParsed;          // whether those bytes gave a board
     uint32_t       mTicks;
 
     // The kernel redraws an image only when its buffer pointer changes, so a

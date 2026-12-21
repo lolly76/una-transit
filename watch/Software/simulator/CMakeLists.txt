@@ -100,7 +100,8 @@ if(BUILD_TESTING)
         set_tests_properties(UnaTransitSeed_timetable_${days} PROPERTIES
             FIXTURES_REQUIRED gtfs FIXTURES_SETUP fs_timetable_${days} ENVIRONMENT "TZ=Europe/Paris")
         add_glance_test(timetable_${days} "${fs_root}" FIXTURE fs_timetable_${days}
-            EXPECT "Timetable: [0-9]+ bytes" ${title_${days}} "Advice: (Leave|Next in)"
+            EXPECT "Timetable: [0-9]+ bytes" "Departures worked out, kept for [0-9]+ s" ${title_${days}}
+                   "Advice: (Leave|Next in)"
             REJECT ${reject_${days}})
     endforeach()
 
