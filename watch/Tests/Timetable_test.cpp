@@ -179,17 +179,38 @@ TEST(Timetable, NeverStale)
     EXPECT_EQ(advise(&b, now).action, Action::Wait);
 }
 
-TEST(Timetable, FollowsTheClockChange)
+TEST(Timetable, CountsFromNoonMinusTwelveHoursOnClockChangeDays)
 {
-    // 2027-03-28: Paris moves from UTC+1 to UTC+2 at 01:00 UTC.
-    const std::string table = R"({"schema":1,"line":"T","firstDay":20270328,"days":"a",)"
-                              R"("utcOffsets":[[1806109200,3600],[1806195600,7200]],)"
-                              R"("patterns":[{"t":[5400,28800]}]})";
+    // 2027-03-28: Paris moves from UTC+1 to UTC+2 at 01:00 UTC. Noon is
+    // 10:00 UTC, so the service day starts at 22:00 UTC the day before and
+    // GTFS 01:30:00 is 23:30 UTC, 00:30 on the clock.
+    const std::string spring = R"({"schema":1,"line":"T","firstDay":20270328,"days":"a",)"
+                               R"("utcOffsets":[[1806109200,3600],[1806195600,7200]],)"
+                               R"("patterns":[{"t":[5400,28800]}]})";
     Board b{};
-    ASSERT_EQ(load(table, 1806109200 + 3600, b), TimetableResult::Ok);
+    ASSERT_EQ(load(spring, 1806109200 + 3600, b), TimetableResult::Ok);
     ASSERT_EQ(b.count, 2u);
-    EXPECT_EQ(b.departures[0].at, 1806193800);  // 01:30, still winter time
-    EXPECT_EQ(b.departures[1].at, 1806213600);  // 08:00 summer time
+    EXPECT_EQ(b.departures[0].at, 1806190200);  // 23:30 UTC on the 27th
+    EXPECT_EQ(b.departures[1].at, 1806213600);  // 08:00 summer time: unchanged after the change
+
+    // 2027-10-31: back to UTC+1 at 01:00 UTC. The service day starts at
+    // 23:00 UTC the day before; 01:30:00 is 00:30 UTC.
+    const std::string autumn = R"({"schema":1,"line":"T","firstDay":20271031,"days":"a",)"
+                               R"("utcOffsets":[[1824800000,7200],[1824944400,3600]],)"
+                               R"("patterns":[{"t":[5400,28800]}]})";
+    ASSERT_EQ(load(autumn, 1824937200 - 3600, b), TimetableResult::Ok);
+    ASSERT_EQ(b.count, 2u);
+    EXPECT_EQ(b.departures[0].at, 1824942600);  // 00:30 UTC
+    EXPECT_EQ(b.departures[1].at, 1824966000);  // 08:00 winter time
+
+    // The day before the change, a departure at 25:00 is 01:00 on the clock
+    // of the 31st, still summer time: an ordinary day counts from midnight.
+    const std::string night = R"({"schema":1,"line":"T","firstDay":20271030,"days":"a",)"
+                              R"("utcOffsets":[[1824800000,7200],[1824944400,3600]],)"
+                              R"("patterns":[{"t":[28800,90000]}]})";
+    ASSERT_EQ(load(night, 1824937200 - 1800, b), TimetableResult::Ok);  // 00:30 on the 31st
+    ASSERT_EQ(b.count, 1u);
+    EXPECT_EQ(b.departures[0].at, 1824937200);
 }
 
 TEST(Timetable, RejectsBadFiles)
@@ -205,6 +226,26 @@ TEST(Timetable, RejectsBadFiles)
     // A day letter with no pattern behind it.
     EXPECT_EQ(load(R"({"schema":1,"line":"C3","firstDay":20261221,"days":"c",)"
                    R"("utcOffsets":[[0,3600]],"patterns":[{"t":[1]}]})", kMidnightUtc, b),
+              TimetableResult::InvalidValue);
+    // Pattern arrays must hold plain non-negative integers.
+    for (const char* t : {R"([99999999999999999999999999])", R"([28800.5,30000])", R"([3e4])", R"("28800,30000")",
+                          R"([[28800],[30000]])", R"(["08:00","09:00"])", R"([-5])", R"({"a":1})"}) {
+        const std::string table = std::string(R"({"schema":1,"line":"C3","firstDay":20261221,"days":"a",)") +
+                                  R"("utcOffsets":[[0,3600]],"patterns":[{"t":)" + t + "}]}";
+        EXPECT_EQ(load(table, kMidnightUtc, b), TimetableResult::InvalidValue) << t;
+    }
+    EXPECT_EQ(load(R"({"schema":1,"line":"C3","lines":["C3","X"],"firstDay":20261221,"days":"a",)"
+                   R"("utcOffsets":[[0,3600]],"patterns":[{"t":[28800],"l":["1"]}]})", kMidnightUtc, b),
+              TimetableResult::InvalidValue);
+    // Day letters, and clock changes in order.
+    EXPECT_EQ(load(R"({"schema":1,"line":"C3","firstDay":20261221,"days":12,)"
+                   R"("utcOffsets":[[0,3600]],"patterns":[{"t":[1]}]})", kMidnightUtc, b),
+              TimetableResult::InvalidValue);
+    EXPECT_EQ(load(R"({"schema":1,"line":"C3","firstDay":20261221,"days":"a?",)"
+                   R"("utcOffsets":[[0,3600]],"patterns":[{"t":[1]}]})", kMidnightUtc, b),
+              TimetableResult::InvalidValue);
+    EXPECT_EQ(load(R"({"schema":1,"line":"C3","firstDay":20261221,"days":"a",)"
+                   R"("utcOffsets":[[1900000000,7200],[0,3600]],"patterns":[{"t":[1]}]})", kMidnightUtc, b),
               TimetableResult::InvalidValue);
     EXPECT_EQ(b.count, 3u);  // untouched
 }

@@ -118,8 +118,10 @@ the timetable; without them, the defaults are 5 and 1 minutes.
 | `firstDay` | yes | First service day, as the number YYYYMMDD. |
 | `days` | yes | One character per service day from `firstDay`: `a` to `z` then `A` to `Z` pick a pattern, `.` means no service. Holidays and school holidays are already resolved by the tool. |
 | `utcOffsets` | yes | Pairs `[unix, offset]`: from that instant on, local time is UTC plus `offset` seconds. Covers every clock change in the period, so the watch needs no time-zone database. |
-| `patterns` | yes | The departures of one kind of day. `t`: times in seconds after the start of the service day, in local time, sorted. They may pass 24:00 (`90000` is 01:00 the next morning), as in GTFS. `l`: index in `lines` of each departure; absent when all are on `line`. Up to 400 a day; the tool refuses more. |
+| `patterns` | yes | The departures of one kind of day. `t`: times in seconds after the start of the service day (noon minus 12 hours, see below), sorted. They may pass 24:00 (`90000` is 01:00 the next morning), as in GTFS. `l`: index in `lines` of each departure; absent when all are on `line`. Up to 400 a day; the tool refuses more. |
 
-The watch converts a time to UTC with the offset in force at that moment, so departures on
-clock-change days are right. It looks at yesterday's, today's and tomorrow's service days, so
+Times count from "noon minus 12 hours" of the service day, as GTFS defines them: that is
+midnight, except on the two days a year the clock changes, when it is an hour before or
+after. The watch works out that instant from `utcOffsets`, so departures on clock-change
+days are right, before and after the change. It looks at yesterday's, today's and tomorrow's service days, so
 night services after midnight and the first departures of the next morning are found.

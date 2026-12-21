@@ -62,6 +62,30 @@ bool nextInt(const char*& p, const char* end, int64_t& value)
     return true;
 }
 
+// A flat JSON array of plain non-negative integers of at most nine digits,
+// which is all a pattern holds. Anything else (a string, decimals, exponents,
+// nested arrays, a number too long to be a time) is a damaged file.
+bool isIntArray(std::string_view text)
+{
+    if (text.size() < 2 || text.front() != '[' || text.back() != ']') {
+        return false;
+    }
+    size_t digits = 0;
+    for (size_t i = 1; i + 1 < text.size(); ++i) {
+        const char c = text[i];
+        if (c >= '0' && c <= '9') {
+            if (++digits > 9) {
+                return false;
+            }
+        } else if (c == ',' || c == ' ' || c == '\n' || c == '\r' || c == '\t') {
+            digits = 0;
+        } else {
+            return false;
+        }
+    }
+    return true;
+}
+
 int patternIndex(char letter)
 {
     if (letter >= 'a' && letter <= 'z') return letter - 'a';
@@ -180,6 +204,11 @@ TimetableResult timetableBoard(const char* data, size_t len, int64_t now, Board&
     if (!daysFromYmd(firstYmd, firstDay) || days.empty()) {
         return TimetableResult::InvalidValue;
     }
+    for (const char c : days) {
+        if (patternIndex(c) < 0 && c != '.') {
+            return TimetableResult::InvalidValue;
+        }
+    }
     const int64_t lastDay = firstDay + static_cast<int64_t>(days.size()) - 1;
 
     Offset offsets[kMaxUtcOffsets];
@@ -196,7 +225,8 @@ TimetableResult timetableBoard(const char* data, size_t len, int64_t now, Board&
         bool ok = json.get(query, offsets[i].from);
         std::snprintf(query, sizeof(query), "utcOffsets[%u][1]", static_cast<unsigned>(i));
         ok = ok && json.get(query, offsets[i].offset);
-        if (!ok || offsets[i].offset < -14 * 3600 || offsets[i].offset > 14 * 3600) {
+        if (!ok || offsets[i].offset < -14 * 3600 || offsets[i].offset > 14 * 3600 ||
+            (i > 0 && offsets[i].from <= offsets[i - 1].from)) {
             return TimetableResult::InvalidValue;
         }
     }
@@ -247,6 +277,15 @@ TimetableResult timetableBoard(const char* data, size_t len, int64_t now, Board&
         std::string_view lineIdx;
         std::snprintf(query, sizeof(query), "patterns[%d].l", p);
         const bool hasLines = json.get(query, lineIdx);
+        if (!isIntArray(times) || (hasLines && !isIntArray(lineIdx))) {
+            return TimetableResult::InvalidValue;
+        }
+
+        // GTFS counts times from "noon minus 12 h" of the service day: midnight,
+        // except on the two days a year the clock changes before noon.
+        const int64_t noonLocal = day * 86400 + 12 * 3600;
+        const int64_t noonGuess = noonLocal - offsetAt(offsets, offsetCount, noonLocal);
+        const int64_t origin = noonLocal - offsetAt(offsets, offsetCount, noonGuess) - 12 * 3600;
 
         const char* tp = times.data();
         const char* tend = tp + times.size();
@@ -261,11 +300,7 @@ TimetableResult timetableBoard(const char* data, size_t len, int64_t now, Board&
             if (t < 0 || t > 48 * 3600 || l < 0 || static_cast<size_t>(l) >= kMaxTimetableLines) {
                 return TimetableResult::InvalidValue;
             }
-            // Local clock time on that service day, then back to UTC with the
-            // offset in force at that moment (correct on clock-change days).
-            const int64_t local = day * 86400 + t;
-            const int64_t guess = local - offsetAt(offsets, offsetCount, local);
-            const int64_t at = local - offsetAt(offsets, offsetCount, guess);
+            const int64_t at = origin + t;
             if (at >= now + leadSec) {
                 insert(reachable, at, static_cast<uint8_t>(l), lines);
             }
