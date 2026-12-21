@@ -86,6 +86,8 @@ bool isIntArray(std::string_view text)
     return true;
 }
 
+constexpr int kLookAheadDays = 7;
+
 int patternIndex(char letter)
 {
     if (letter >= 'a' && letter <= 'z') return letter - 'a';
@@ -242,7 +244,7 @@ TimetableResult timetableBoard(const char* data, size_t len, int64_t now, Board&
             std::string_view text;
             std::snprintf(query, sizeof(query), "lines[%u]", static_cast<unsigned>(i));
             if (json.get(query, text)) {
-                copyUtf8(lines[i].code, kLineSize, text.data(), text.size());
+                copyJsonText(lines[i].code, kLineSize, text.data(), text.size());
             }
             // Optional colour per line, "" when the network gives none.
             std::snprintf(query, sizeof(query), "lineColors[%u]", static_cast<unsigned>(i));
@@ -257,14 +259,13 @@ TimetableResult timetableBoard(const char* data, size_t len, int64_t now, Board&
 
     const int64_t today = floorDiv(now + offsetAt(offsets, offsetCount, now), 86400);
 
-    // Yesterday's service runs past midnight; tomorrow's starts after tonight's last bus.
-    for (int64_t day = today - 1; day <= today + 1; ++day) {
+    const auto scanDay = [&](int64_t day) -> TimetableResult {
         if (day < firstDay || day > lastDay) {
-            continue;
+            return TimetableResult::Ok;
         }
         const int p = patternIndex(days[static_cast<size_t>(day - firstDay)]);
         if (p < 0) {
-            continue;  // no service that day
+            return TimetableResult::Ok;  // no service that day
         }
         if (static_cast<size_t>(p) >= patternCount) {
             return TimetableResult::InvalidValue;
@@ -308,6 +309,24 @@ TimetableResult timetableBoard(const char* data, size_t len, int64_t now, Board&
                 insert(board, at, static_cast<uint8_t>(l), lines);
             }
         }
+        return TimetableResult::Ok;
+    };
+
+    // Yesterday's service runs past midnight; tomorrow's starts after tonight's last bus.
+    for (int64_t day = today - 1; day <= today + 1; ++day) {
+        const TimetableResult result = scanDay(day);
+        if (result != TimetableResult::Ok) {
+            return result;
+        }
+    }
+    // Nothing in those three days (a Sunday without service, a timetable that
+    // starts later): the next day that has a departure, a week of days at most.
+    int64_t ahead = today + 2 > firstDay ? today + 2 : firstDay;
+    for (int tried = 0; tried < kLookAheadDays && board.count == 0 && ahead <= lastDay; ++tried, ++ahead) {
+        const TimetableResult result = scanDay(ahead);
+        if (result != TimetableResult::Ok) {
+            return result;
+        }
     }
 
     if (reachable.count > 0) {
@@ -315,6 +334,8 @@ TimetableResult timetableBoard(const char* data, size_t len, int64_t now, Board&
         std::memcpy(board.departures, reachable.departures, sizeof(board.departures));
     }
     board.generatedAt = now;  // a timetable does not go stale like real-time data
+    board.hasLocalTime = true;
+    board.utcOffset = offsetAt(offsets, offsetCount, board.count > 0 ? board.departures[0].at : now);
     // The last day's departures after midnight still run the day after.
     board.expired = today > lastDay && board.count == 0;
     if (info != nullptr) {
@@ -322,6 +343,7 @@ TimetableResult timetableBoard(const char* data, size_t len, int64_t now, Board&
         info->lastDay = lastDay;
         info->daysLeft = static_cast<int32_t>(lastDay - today);
         info->utcOffset = offsetAt(offsets, offsetCount, now);
+        info->started = today >= firstDay;
     }
     out = board;
     return TimetableResult::Ok;

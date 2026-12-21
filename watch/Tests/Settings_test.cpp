@@ -171,3 +171,25 @@ TEST(Settings, ABrokenTimetableIsNeverReplacedByTheOtherDirection)
     EXPECT_FALSE(c.show);
     EXPECT_FALSE(c.unreadable);
 }
+
+TEST(Settings, TheRidersColourDropsTheNetworksTextColour)
+{
+    Board b{};
+    std::strcpy(b.line, "C3");
+    b.hasLineColor = true;
+    b.lineColor = 0x00;
+    b.hasLineTextColor = true;
+    b.lineTextColor = 0x3F;  // white, chosen for the network's black badge
+    Settings s = defaultSettings();
+    std::strcpy(s.lineColor, "FFFF00");
+    applySettings(s, b, true);
+    EXPECT_EQ(b.lineColor, 0x3C);
+    EXPECT_FALSE(b.hasLineTextColor);  // the glance then picks black by contrast
+    EXPECT_EQ(contrastingText(b.lineColor), kColorBlack);
+
+    // Without a rider's colour the network's pair is kept.
+    Board keep{};
+    keep.hasLineColor = keep.hasLineTextColor = true;
+    applySettings(defaultSettings(), keep, true);
+    EXPECT_TRUE(keep.hasLineTextColor);
+}

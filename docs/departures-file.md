@@ -6,6 +6,12 @@ exactly this format, so the glance has a single parser. The watch
 code that reads it is `watch/Software/Libs/Source/Departures.cpp`; its tests in
 `watch/Tests/` are the reference for edge cases.
 
+Strings may use JSON escapes (`\"`, `\\`, `\/`, `\u00f4`, surrogate pairs); the watch decodes
+them before cutting a name to its size. The glance fonts are ASCII only: accented Latin letters
+are shown without their accent, composed or decomposed, and a few signs are replaced (`°` by
+`o`, `·` by `.`). Names in another script (Greek, Cyrillic, Arabic, CJK) cannot be shown and
+appear as question marks.
+
 ## Location
 
 | Seen from | Path |

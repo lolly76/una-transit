@@ -180,3 +180,22 @@ TEST(LineBadge, DropsTheAlternativeWhenNothingFits)
     char none[4] = "";
     EXPECT_FALSE(layoutAdvice("Leave now", nullptr, none, 220).split);
 }
+
+TEST(LineBadge, AWideCodeIsCutToFitItsBadge)
+{
+    for (const char* code : {"WWWWWWW", "Express", "12345", "C3b"}) {
+        char main[8], small[8];
+        std::strcpy(main, code);
+        std::strcpy(small, code);
+        fitBadgeCode(main, sizeof(main), false);
+        fitBadgeCode(small, sizeof(small), true);
+        EXPECT_LE(textWidth(main, TextFont::SemiBold18) + 2 * kBadgePadding, kBadgeMaxWidth) << code;
+        EXPECT_LE(textWidth(small, TextFont::SemiBold18) + 2 * kSmallBadgePadding, kSmallBadgeMaxWidth) << code;
+    }
+    char kept[8] = "C3b";
+    fitBadgeCode(kept, sizeof(kept), true);
+    EXPECT_STREQ(kept, "C3b");
+    char cut[8] = "Express";
+    fitBadgeCode(cut, sizeof(cut), false);
+    EXPECT_STREQ(cut + std::strlen(cut) - 2, "..");
+}

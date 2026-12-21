@@ -400,6 +400,12 @@ class BuildTest(unittest.TestCase):
             mt.main([self.dir, "--line", "T1", "--from", "Gare", "--to", "Plage", "--start", "21/12/2026"])
         self.assertEqual(raised.exception.code, 2)
         self.assertIn("--start must be a date like", err.getvalue())
+        out = os.path.join(self.dir, "later.json")
+        with contextlib.redirect_stderr(io.StringIO()):
+            mt.main([self.dir, "--line", "T1", "--from", "Gare", "--to", "Plage", "--start", "+3", "--days", "1",
+                     "--out", out])
+        with open(out, encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["firstDay"], mt.ymd(dt.date.today() + dt.timedelta(days=3)))
 
 
     # ---- Reading the feed --------------------------------------------------------------------

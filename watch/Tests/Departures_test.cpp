@@ -430,3 +430,82 @@ TEST(ParseBoard, RejectsAMalformedWalkOrMarginInsteadOfDroppingIt)
               ParseResult::Ok);
     EXPECT_EQ(board.walkSec, 300);
 }
+
+TEST(Departures, JsonEscapesAreDecodedBeforeCutting)
+{
+    Board b{};
+    const std::string json = R"({"schema":1,"generatedAt":5,"line":"C\u0033","stop":"Gare \"Centre\" A\/B",)"
+                             R"("direction":"H\u00f4tel \"Dieu\"","departures":[{"at":100,"line":"T\u00e9"}]})";
+    ASSERT_EQ(parseBoard(json.data(), json.size(), b), ParseResult::Ok);
+    EXPECT_STREQ(b.line, "C3");
+    EXPECT_STREQ(b.stop, "Gare \"Centre\" A/B");
+    EXPECT_STREQ(b.direction, "H\xC3\xB4tel \"Dieu\"");
+    EXPECT_STREQ(b.departures[0].line, "T\xC3\xA9");
+
+    char out[8];
+    copyJsonText(out, sizeof(out), R"(a\\b\n\ud83d\ude8c!)", 19);  // backslash, newline, a bus emoji
+    EXPECT_STREQ(out, "a\\b ");  // the four-byte emoji does not fit whole in what is left
+    char wide[16];
+    copyJsonText(wide, sizeof(wide), R"(\ud83d\ude8c\ud83dx\u12)", 24);
+    EXPECT_STREQ(wide, "\xF0\x9F\x9A\x8C?x?12");  // a pair, half a pair, a cut escape
+}
+
+namespace
+{
+// 22:01 in Paris on Sunday 2026-12-20; the next departures are at 06:00 and 06:30.
+constexpr int64_t kLateEvening = 1797800460;
+
+Board nightBoard(int64_t first, bool localTime)
+{
+    Board b{};
+    std::strcpy(b.line, "C3");
+    b.walkSec = 300;
+    b.bufferSec = 60;
+    b.generatedAt = kLateEvening;
+    b.count = 2;
+    b.departures[0].at = first;
+    b.departures[1].at = first + 1800;
+    b.hasLocalTime = localTime;
+    b.utcOffset = 3600;
+    return b;
+}
+
+void texts(const Board& b, std::string& value, std::string& alt)
+{
+    char place[32], v[32], a[32];
+    const Advice advice = advise(&b, kLateEvening);
+    formatGlance(&b, advice, place, sizeof(place), v, sizeof(v));
+    formatAlternative(advice, a, sizeof(a), &b);
+    value = v;
+    alt = a;
+}
+}
+
+TEST(Format, LongWaitsAreNotCountedInMinutes)
+{
+    std::string value, alt;
+    texts(nightBoard(1797829200, true), value, alt);  // 06:00 on Monday
+    EXPECT_EQ(value, "Leave at 05:54");
+    EXPECT_EQ(alt, "06:24");
+    texts(nightBoard(1797829200, false), value, alt);  // a departures file: no local time
+    EXPECT_EQ(value, "Leave in 7 h 53");
+    EXPECT_EQ(alt, "8 h 23");
+    texts(nightBoard(kLateEvening + 95 * 60, true), value, alt);  // leave in 89 min: still minutes
+    EXPECT_EQ(value, "Leave in 89 min");
+    EXPECT_EQ(alt, "00:00");  // leave at midnight for the 00:06
+    texts(nightBoard(1798002720, true), value, alt);  // Wednesday 06:12
+    EXPECT_EQ(value, "Next Wed 06:12");
+    EXPECT_EQ(alt, "");  // days ahead, one departure is enough
+    texts(nightBoard(1798693920, true), value, alt);  // eleven days on
+    EXPECT_EQ(value, "Next 31 Dec 06:12");
+    EXPECT_EQ(alt, "");
+    texts(nightBoard(1798866720, true), value, alt);
+    EXPECT_EQ(value, "Next 2 Jan 06:12");
+
+    // Too late for the first, which leaves in more than 90 minutes: a two-hour walk.
+    Board far = nightBoard(kLateEvening + 100 * 60, true);
+    far.walkSec = 2 * 3600;
+    far.count = 1;
+    texts(far, value, alt);
+    EXPECT_EQ(value, "Next at 23:41");
+}

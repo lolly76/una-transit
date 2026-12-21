@@ -45,6 +45,12 @@ the driver), trips with no time at the boarding stop, and departures more than 4
 the start of their service day, the latest the watch reads. A trip that passes the boarding
 stop twice gives two departures.
 
+When the next departure is 90 minutes away or more, the glance gives a clock time instead of
+minutes: `Leave at 05:54`, with the departure after it as `06:24`. When it is a day away or
+more (a Sunday without service, a timetable that starts later), the glance looks up to a week
+of days ahead and reads `Next Mon 06:12`, or `Next 31 Dec 06:12` from six days on, without the departure after it. A
+timetable that has not started does not ask to be renewed.
+
 `--from` and `--to` take a stop id, a full stop name, or part of a name when it points at one
 name only; stops that share a name (the two sides of a road) are taken together. Every `--line`
 must exist in the feed; a line is named by its short name, else its long name, else its

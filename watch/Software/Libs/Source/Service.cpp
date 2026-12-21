@@ -425,7 +425,8 @@ void Service::reloadBoard()
             mBoard = board;
             mHasBoard = true;
             mBoardFromTimetable = true;
-            mTimetableDaysLeft = info.daysLeft;
+            // No renewal notice for a timetable that has not started yet.
+            mTimetableDaysLeft = info.started ? info.daysLeft : INT32_MAX;
             return;
         }
         mTimetableUnreadable = state == TimetableState::Unreadable;
@@ -468,6 +469,7 @@ void Service::refresh()
     if (board != nullptr) {
         const char* code = Transit::lineOf(*board, advice.departureIndex);
         Transit::foldToAscii(code, std::strlen(code), line, sizeof(line));
+        Transit::fitBadgeCode(line, sizeof(line), false);
         badgeColor = Transit::lineColorOf(*board, advice.departureIndex, Transit::kDefaultLineColor);
     }
     const uint8_t badgeText = (board != nullptr && board->hasLineTextColor &&
@@ -486,7 +488,7 @@ void Service::refresh()
     // The departure after the advised one, with its badge when it is another
     // line or a variant.
     char altText[GLANCE_TEXT_SIZE];
-    Transit::formatAlternative(advice, altText, sizeof(altText));
+    Transit::formatAlternative(advice, altText, sizeof(altText), board);
     if (!mSettings.showNext) {
         altText[0] = '\0';
     }
@@ -496,6 +498,7 @@ void Service::refresh()
         const char* code = Transit::lineOf(*board, advice.alternativeIndex);
         if (std::strcmp(code, Transit::lineOf(*board, advice.departureIndex)) != 0) {
             Transit::foldToAscii(code, std::strlen(code), altLine, sizeof(altLine));
+            Transit::fitBadgeCode(altLine, sizeof(altLine), true);
             altColor = Transit::lineColorOf(*board, advice.alternativeIndex, Transit::kDefaultLineColor);
         }
     }

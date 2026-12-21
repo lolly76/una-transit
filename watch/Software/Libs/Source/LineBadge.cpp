@@ -1,5 +1,7 @@
 #include "LineBadge.hpp"
 
+#include <cstdio>
+
 #include <cstring>
 
 namespace Transit
@@ -122,6 +124,18 @@ uint8_t contrastingText(uint8_t background)
     // Rec. 601 luma in thousandths of a level, 0..3000.
     const int luma = 299 * r + 587 * g + 114 * b;
     return luma > 1700 ? kColorBlack : kColorWhite;
+}
+
+void fitBadgeCode(char* lineAscii, size_t size, bool small)
+{
+    const uint16_t room = small ? kSmallBadgeMaxWidth - 2 * kSmallBadgePadding
+                                : kBadgeMaxWidth - 2 * kBadgePadding;
+    if (textWidth(lineAscii, TextFont::SemiBold18) <= room) {
+        return;
+    }
+    char fitted[16];
+    fitText(lineAscii, TextFont::SemiBold18, room, fitted, sizeof(fitted) < size ? sizeof(fitted) : size);
+    std::snprintf(lineAscii, size, "%s", fitted);
 }
 
 uint16_t badgeWidth(const char* lineAscii)

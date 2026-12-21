@@ -288,3 +288,61 @@ TEST(Timetable, RenewalNoticeAlternatesWithTheDirection)
     EXPECT_FALSE(renewalTurn(59));
     EXPECT_TRUE(renewalTurn(60));
 }
+
+TEST(Timetable, LooksAheadToTheNextDayWithADeparture)
+{
+    // Monday to Saturday, nothing on Sunday, then Monday again.
+    const std::string week = R"({"schema":1,"line":"C3","firstDay":20261221,"days":"aaaaaa.a",)"
+                             R"("utcOffsets":[[0,3600]],"patterns":[{"t":[28800]}]})";
+    const int64_t saturdayNight = kMidnightUtc + 5 * 86400 + 22 * 3600;  // 23:00 in Paris
+    Board b{};
+    TimetableInfo info{};
+    ASSERT_EQ(load(week, saturdayNight, b, &info), TimetableResult::Ok);
+    ASSERT_EQ(b.count, 1u);
+    EXPECT_EQ(b.departures[0].at, kEightParis + 7 * 86400);
+    EXPECT_TRUE(b.hasLocalTime);
+    EXPECT_EQ(b.utcOffset, 3600);
+    EXPECT_TRUE(info.started);
+    char place[32], value[32];
+    formatGlance(&b, advise(&b, saturdayNight), place, sizeof(place), value, sizeof(value));
+    EXPECT_STREQ(value, "Next Mon 08:00");
+
+    // A holiday in the middle of the week: Wednesday evening, nothing on Thursday.
+    const std::string holiday = R"({"schema":1,"line":"C3","firstDay":20261221,"days":"aaa.a",)"
+                                R"("utcOffsets":[[0,3600]],"patterns":[{"t":[28800]}]})";
+    ASSERT_EQ(load(holiday, kMidnightUtc + 2 * 86400 + 22 * 3600, b), TimetableResult::Ok);
+    ASSERT_EQ(b.count, 1u);
+    EXPECT_EQ(b.departures[0].at, kEightParis + 4 * 86400);
+
+    // Nothing in the rest of the timetable: still no departures, and not expired.
+    const std::string last = R"({"schema":1,"line":"C3","firstDay":20261221,"days":"aaaaaa.",)"
+                             R"("utcOffsets":[[0,3600]],"patterns":[{"t":[28800]}]})";
+    ASSERT_EQ(load(last, saturdayNight, b), TimetableResult::Ok);
+    EXPECT_EQ(b.count, 0u);
+    EXPECT_FALSE(b.expired);
+}
+
+TEST(Timetable, ATimetableThatHasNotStartedGivesItsFirstDeparture)
+{
+    const std::string later = R"({"schema":1,"line":"C3","firstDay":20261226,"days":"aa",)"
+                              R"("utcOffsets":[[0,3600]],"patterns":[{"t":[28800]}]})";
+    Board b{};
+    TimetableInfo info{};
+    ASSERT_EQ(load(later, kMidnightUtc + 3600, b, &info), TimetableResult::Ok);  // Monday, five days before
+    ASSERT_EQ(b.count, 1u);
+    EXPECT_EQ(b.departures[0].at, kEightParis + 5 * 86400);
+    EXPECT_FALSE(info.started);  // so the glance does not ask for a new timetable
+    char place[32], value[32];
+    formatGlance(&b, advise(&b, kMidnightUtc + 3600), place, sizeof(place), value, sizeof(value));
+    EXPECT_STREQ(value, "Next Sat 08:00");
+}
+
+TEST(Timetable, LineCodesDecodeJsonEscapes)
+{
+    const std::string table = R"({"schema":1,"line":"T\u00e9","lines":["T\u00e9","T\"b"],"firstDay":20261221,)"
+                              R"("days":"a","utcOffsets":[[0,3600]],"patterns":[{"t":[28800],"l":[1]}]})";
+    Board b{};
+    ASSERT_EQ(load(table, kMidnightUtc, b), TimetableResult::Ok);
+    EXPECT_STREQ(b.line, "T\xC3\xA9");
+    EXPECT_STREQ(b.departures[0].line, "T\"b");
+}

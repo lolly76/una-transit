@@ -34,6 +34,7 @@ struct TimetableInfo {
     int64_t lastDay;
     int32_t daysLeft;   // after today; negative once expired
     int32_t utcOffset;  // local time at now, seconds east of UTC
+    bool    started;    // today is the first day or later
 };
 
 /// Fill @p out with the next departures after @p now (Unix seconds, UTC), all

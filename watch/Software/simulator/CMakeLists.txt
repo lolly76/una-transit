@@ -102,6 +102,19 @@ if(BUILD_TESTING)
             REJECT ${reject_${days}})
     endforeach()
 
+    # A timetable that starts in three days: its first departure with its day,
+    # and no request for a new timetable.
+    set(fs_root "${CMAKE_CURRENT_BINARY_DIR}/fs-timetable-later")
+    add_test(NAME UnaTransitSeed_timetable_later
+        COMMAND ${Python3_EXECUTABLE} ${MAKE_TIMETABLE} "${CMAKE_CURRENT_BINARY_DIR}/mini-gtfs"
+                --line T1 --from Gare --to Plage --start +3 --days 2
+                --out "${fs_root}/timetable.json")
+    set_tests_properties(UnaTransitSeed_timetable_later PROPERTIES
+        FIXTURES_REQUIRED gtfs FIXTURES_SETUP fs_timetable_later)
+    add_glance_test(timetable_later "${fs_root}" FIXTURE fs_timetable_later
+        EXPECT "Title: T1 Plage" "Advice: Next [A-Z][a-z][a-z] 00:15"
+        REJECT "Ignoring timetable" "Title: [^\\n]*Update" "No departures" "Advice: [^\\n]*\\|")
+
     # Way out and way back. The switch time is midnight, so the way back shows
     # all day; swapped, the way out does.
     foreach(leg back swapped)

@@ -42,6 +42,10 @@ uint16_t textWidth(const char* ascii, TextFont font);
 /// ".." when it had to be cut. Returns the width of the result.
 uint16_t fitText(const char* src, TextFont font, uint16_t maxWidth, char* dst, size_t dstSize);
 
+/// Cut an ASCII line code in place, ending with "..", so it fits inside its
+/// badge (the small one when @p small) with the badge's padding.
+void fitBadgeCode(char* lineAscii, size_t size, bool small);
+
 /// Parse a GTFS colour ("3FA435", optionally "#3FA435") to the nearest RGB222.
 bool parseHexColor(const char* text, size_t len, uint8_t& rgb222);
 

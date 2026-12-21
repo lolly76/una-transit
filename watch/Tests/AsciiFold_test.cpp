@@ -69,3 +69,14 @@ TEST(AsciiFold, GlanceTitleIsAscii)
     Transit::formatGlance(&b, Transit::advise(&b, 100), title, sizeof(title), value, sizeof(value));
     EXPECT_STREQ(title, "Hotel de Ville");
 }
+
+TEST(AsciiFold, DecomposedAccentsAndCommonSigns)
+{
+    char out[32];
+    foldToAscii("Ho\xCC\x82tel de Ville", 16, out, sizeof(out));  // o + combining circumflex
+    EXPECT_STREQ(out, "Hotel de Ville");
+    foldToAscii("Quai n\xC2\xB0" "5", 9, out, sizeof(out));
+    EXPECT_STREQ(out, "Quai no5");
+    foldToAscii("Paral\xC2\xB7lel 1\xC2\xBA 2\xC2\xAA", 18, out, sizeof(out));
+    EXPECT_STREQ(out, "Paral.lel 1o 2a");
+}

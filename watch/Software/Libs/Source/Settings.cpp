@@ -32,6 +32,8 @@ void applySettings(const Settings& settings, Board& board, bool fromTimetable)
     if (parseHexColor(settings.lineColor, std::strlen(settings.lineColor), color)) {
         board.hasLineColor = true;
         board.lineColor = color;
+        // The file's text colour was chosen for the network's badge colour.
+        board.hasLineTextColor = false;
         // Departures on the board's line follow it; a variant with a colour of
         // its own keeps it.
         for (size_t i = 0; i < board.count; ++i) {

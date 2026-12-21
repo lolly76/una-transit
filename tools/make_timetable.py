@@ -537,7 +537,7 @@ def main(argv=None):
                         help="icon (default: from the feed's route type)")
     parser.add_argument("--timezone", metavar="ZONE",
                         help="time zone of the network, like Europe/Paris (default: the feed's)")
-    parser.add_argument("--start", help="first day, YYYY-MM-DD (default: today)")
+    parser.add_argument("--start", help="first day, YYYY-MM-DD, or +N for N days from today (default: today)")
     parser.add_argument("--days", type=int, default=60, help="days to cover (default: 60)")
     parser.add_argument("--out", help="output file (default: stdout)")
     parser.add_argument("--return-out", metavar="FILE",
@@ -559,9 +559,12 @@ def main(argv=None):
         parser.error("--return-out needs --out")
 
     try:
-        start = dt.date.fromisoformat(args.start) if args.start else dt.date.today()
-    except ValueError:
-        parser.error(f"--start must be a date like 2026-12-21, not {args.start!r}")
+        if args.start and args.start[0] == "+" and args.start[1:].isdigit():
+            start = dt.date.today() + dt.timedelta(days=int(args.start[1:]))
+        else:
+            start = dt.date.fromisoformat(args.start) if args.start else dt.date.today()
+    except (ValueError, OverflowError):
+        parser.error(f"--start must be a date like 2026-12-21, or +3 for in three days, not {args.start!r}")
     if args.return_out and same_file(args.out, args.return_out):
         parser.error("--out and --return-out must be two different files")
 

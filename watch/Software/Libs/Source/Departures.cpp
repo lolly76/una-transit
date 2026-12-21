@@ -21,8 +21,56 @@ bool readString(const SDK::JsonStreamReader& json, const char* key, char* dst, s
     if (!json.get(key, value)) {
         return false;
     }
-    copyUtf8(dst, dstSize, value.data(), value.size());
+    copyJsonText(dst, dstSize, value.data(), value.size());
     return true;
+}
+
+int64_t floorDays(int64_t seconds)
+{
+    return seconds >= 0 ? seconds / 86400 : -((-seconds + 86399) / 86400);
+}
+
+// "7 h 53" for a wait too long to count in minutes.
+void formatHours(int64_t seconds, char* out, size_t size)
+{
+    const long long minutes = static_cast<long long>(displayMinutes(seconds));
+    std::snprintf(out, size, "%lld h %02lld", minutes / 60, minutes % 60);
+}
+
+// The local time of @p at, @p inSec from now: "06:12" within a day, "Mon 06:12"
+// within six days, else "31 Dec 06:12".
+void formatWhen(int64_t at, int64_t inSec, int32_t utcOffset, char* out, size_t size)
+{
+    static const char* const kWeekdays[] = {"Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"};  // day 0: 1970-01-01
+    static const char* const kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    const int64_t local = at + utcOffset;
+    const int64_t day = floorDays(local);
+    const int minutes = static_cast<int>((local - day * 86400) / 60);
+    const int hh = minutes / 60;
+    const int mm = minutes % 60;
+    if (inSec < 86400) {
+        std::snprintf(out, size, "%02d:%02d", hh, mm);
+    } else if (inSec < 6 * 86400) {
+        std::snprintf(out, size, "%s %02d:%02d", kWeekdays[((day % 7) + 7) % 7], hh, mm);
+    } else {
+        // Civil date from days since 1970-01-01 (proleptic Gregorian).
+        const int64_t z = day + 719468;
+        const int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+        const int64_t doe = z - era * 146097;
+        const int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+        const int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        const int64_t mp = (5 * doy + 2) / 153;
+        const int dom = static_cast<int>(doy - (153 * mp + 2) / 5 + 1);
+        const int month = static_cast<int>(mp < 10 ? mp + 3 : mp - 9);
+        std::snprintf(out, size, "%d %s %02d:%02d", dom, kMonths[month - 1], hh, mm);
+    }
+}
+
+// A wait so long that the departure is named by its day: the walk no longer matters.
+bool namedByDay(const Board* board, const Advice& advice)
+{
+    return board != nullptr && board->hasLocalTime && advice.departsInSec >= 86400;
 }
 
 bool readOptionalSeconds(const SDK::JsonStreamReader& json, const char* key, int32_t max,
@@ -134,17 +182,110 @@ uint8_t lineColorOf(const Board& board, int index, uint8_t fallback)
     return fallback;
 }
 
-void formatAlternative(const Advice& advice, char* out, size_t outSize)
+void formatAlternative(const Advice& advice, char* out, size_t outSize, const Board* board)
 {
     if (outSize == 0) {
         return;
     }
     out[0] = '\0';
-    if (advice.alternativeIndex >= 0) {
+    // Days ahead, the departure after the first one is of no use yet.
+    if (advice.alternativeIndex >= 0 && !namedByDay(board, advice)) {
         const bool leave = advice.action == Action::Wait || advice.action == Action::LeaveNow;
         const int64_t sec = leave ? advice.alternativeLeaveInSec : advice.alternativeInSec;
-        std::snprintf(out, outSize, "%lld min", static_cast<long long>(displayMinutes(sec)));
+        if (sec < kClockFromSec) {
+            std::snprintf(out, outSize, "%lld min", static_cast<long long>(displayMinutes(sec)));
+        } else if (board != nullptr && board->hasLocalTime) {
+            const int64_t at = board->departures[advice.alternativeIndex].at - (advice.alternativeInSec - sec);
+            formatWhen(at, sec, board->utcOffset, out, outSize);
+        } else {
+            formatHours(sec, out, outSize);
+        }
     }
+}
+
+void copyJsonText(char* dst, size_t dstSize, const char* src, size_t srcLen)
+{
+    if (dstSize == 0) {
+        return;
+    }
+    const auto hex4 = [&](size_t at, uint32_t& value) {
+        if (at + 4 > srcLen) {
+            return false;
+        }
+        value = 0;
+        for (size_t k = 0; k < 4; ++k) {
+            const char c = src[at + k];
+            const int digit = c >= '0' && c <= '9' ? c - '0'
+                            : c >= 'a' && c <= 'f' ? c - 'a' + 10
+                            : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+            if (digit < 0) {
+                return false;
+            }
+            value = value * 16 + static_cast<uint32_t>(digit);
+        }
+        return true;
+    };
+
+    size_t out = 0;
+    size_t i = 0;
+    while (i < srcLen) {
+        char bytes[4];
+        size_t n = 1;
+        if (src[i] != '\\' || i + 1 >= srcLen) {
+            // One whole UTF-8 character, as written.
+            while (n < 4 && i + n < srcLen && (static_cast<unsigned char>(src[i + n]) & 0xC0) == 0x80) {
+                ++n;
+            }
+            std::memcpy(bytes, src + i, n);
+            i += n;
+        } else {
+            uint32_t cp = static_cast<unsigned char>(src[i + 1]);
+            i += 2;
+            if (cp == 'n' || cp == 'r' || cp == 't' || cp == 'b' || cp == 'f') {
+                cp = ' ';
+            } else if (cp == 'u') {
+                uint32_t low = 0;
+                if (!hex4(i, cp)) {
+                    cp = '?';
+                } else {
+                    i += 4;
+                    if (cp >= 0xD800 && cp <= 0xDBFF && i + 6 <= srcLen && src[i] == '\\' && src[i + 1] == 'u' &&
+                        hex4(i + 2, low) && low >= 0xDC00 && low <= 0xDFFF) {
+                        cp = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00);
+                        i += 6;
+                    } else if (cp >= 0xD800 && cp <= 0xDFFF) {
+                        cp = '?';  // half of a pair
+                    } else if (cp < 0x20) {
+                        cp = ' ';
+                    }
+                }
+            }
+            if (cp < 0x80) {
+                bytes[0] = static_cast<char>(cp);
+            } else if (cp < 0x800) {
+                n = 2;
+                bytes[0] = static_cast<char>(0xC0 | (cp >> 6));
+                bytes[1] = static_cast<char>(0x80 | (cp & 0x3F));
+            } else if (cp < 0x10000) {
+                n = 3;
+                bytes[0] = static_cast<char>(0xE0 | (cp >> 12));
+                bytes[1] = static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+                bytes[2] = static_cast<char>(0x80 | (cp & 0x3F));
+            } else {
+                n = 4;
+                bytes[0] = static_cast<char>(0xF0 | (cp >> 18));
+                bytes[1] = static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
+                bytes[2] = static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+                bytes[3] = static_cast<char>(0x80 | (cp & 0x3F));
+            }
+        }
+        if (out + n > dstSize - 1) {
+            break;  // never keep part of a character
+        }
+        std::memcpy(dst + out, bytes, n);
+        out += n;
+    }
+    dst[out] = '\0';
 }
 
 void copyUtf8(char* dst, size_t dstSize, const char* src, size_t srcLen)
@@ -314,6 +455,7 @@ void formatGlance(const Board* board, const Advice& advice,
 
     const long long departs = static_cast<long long>(displayMinutes(advice.departsInSec));
     const long long leave = static_cast<long long>(displayMinutes(advice.leaveInSec));
+    char when[20];
 
     switch (advice.action) {
         case Action::NoData:
@@ -333,13 +475,35 @@ void formatGlance(const Board* board, const Advice& advice,
             std::snprintf(value, valueSize, "No departures");
             break;
         case Action::TooLate:
-            std::snprintf(value, valueSize, "Next in %lld min", departs);
+            if (advice.departsInSec < kClockFromSec) {
+                std::snprintf(value, valueSize, "Next in %lld min", departs);
+            } else if (board != nullptr && board->hasLocalTime) {
+                formatWhen(board->departures[advice.departureIndex].at, advice.departsInSec, board->utcOffset,
+                           when, sizeof(when));
+                std::snprintf(value, valueSize, namedByDay(board, advice) ? "Next %s" : "Next at %s", when);
+            } else {
+                formatHours(advice.departsInSec, when, sizeof(when));
+                std::snprintf(value, valueSize, "Next in %s", when);
+            }
             break;
         case Action::LeaveNow:
             std::snprintf(value, valueSize, "Leave now");
             break;
         case Action::Wait:
-            std::snprintf(value, valueSize, "Leave in %lld min", leave);
+            if (advice.leaveInSec < kClockFromSec) {
+                std::snprintf(value, valueSize, "Leave in %lld min", leave);
+            } else if (namedByDay(board, advice)) {
+                formatWhen(board->departures[advice.departureIndex].at, advice.departsInSec, board->utcOffset,
+                           when, sizeof(when));
+                std::snprintf(value, valueSize, "Next %s", when);
+            } else if (board != nullptr && board->hasLocalTime) {
+                formatWhen(board->departures[advice.departureIndex].at - (advice.departsInSec - advice.leaveInSec),
+                           advice.leaveInSec, board->utcOffset, when, sizeof(when));
+                std::snprintf(value, valueSize, "Leave at %s", when);
+            } else {
+                formatHours(advice.leaveInSec, when, sizeof(when));
+                std::snprintf(value, valueSize, "Leave in %s", when);
+            }
             break;
     }
 }
