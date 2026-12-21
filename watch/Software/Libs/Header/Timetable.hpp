@@ -38,10 +38,13 @@ struct TimetableInfo {
 
 /// Fill @p out with the next departures after @p now (Unix seconds, UTC), all
 /// scheduled. Departures after midnight belong to the previous service day, as
-/// in GTFS. Past the last day, out.expired is set and there are no departures.
+/// in GTFS. The board holds the first departures the rider can still reach,
+/// leaving at least @p leadSec (walk and margin) before each; when none can be
+/// reached, the next ones after @p now. Once the last day and its departures
+/// after midnight are over, out.expired is set and there are no departures.
 /// @p out is only written when the result is Ok.
 TimetableResult timetableBoard(const char* data, size_t len, int64_t now, Board& out,
-                               TimetableInfo* info = nullptr);
+                               TimetableInfo* info = nullptr, int64_t leadSec = 0);
 
 /// Days since 1970-01-01 for a date given as YYYYMMDD, or false if invalid.
 bool daysFromYmd(int32_t ymd, int64_t& days);
