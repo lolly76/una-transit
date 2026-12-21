@@ -1,13 +1,13 @@
 # UNA Transit roadmap
 
-**Goal.** Look at your watch and see which service to catch, where to board, and when to leave. Riders can check a favorite line or plan a trip home or to work from their current location. Le Havre is the pilot city. The same app should work on other networks covered by the Transit API.
+**Goal.** Look at your watch and see which service to catch, where to board, and when to leave. Riders can check a favorite line or plan a trip home or to work from their current location. Every rider chooses their own network, line, stop and direction: nothing in the app is tied to one line or city. The first pilot runs on a commute in Le Havre (line C3); it is a test case, not a design constraint. The app should work on any network covered by the Transit API.
 
 **Android and iOS.** From the first prototype, both companion apps must offer the same features and send departures to a single UNA watch app using the same timestamped file format. Validate each milestone separately on each platform.
 
 ## 1. Verify the phone-to-watch connection
 
 - Request a Transit API key and check its permissions and quotas. In parallel, build a UNA watch view that reads a small timestamped file.
-- From each mobile prototype, send two sample departures over Bluetooth. Then send a real C3 departure for the selected stop and direction.
+- From each mobile prototype, send two sample departures over Bluetooth. Then send a real departure for the line, stop and direction the rider selected.
 - With a physical watch, test each phone alongside the official UNA app. Check reconnection after a Bluetooth interruption. Then lock the phone for several hours with the companion in the background and the rider still in the same location. In this scenario, entering a new zone cannot trigger a refresh.
 - Measure the age of the data when the rider opens the watch view. If fresh data requires opening the companion, use manual sync for diagnosis and resolve the refresh trigger before expanding the feature set.
 - Repeat the Android test in battery saver mode. On both platforms, revoke Bluetooth permission, check that the companion explains the problem, then restore permission and verify that transfers resume.
@@ -18,7 +18,8 @@
 - On either phone, let riders select a network, line, stop, and direction for each leg of the commute. Store favorites in the companion, along with the walking time to each stop and an adjustable time buffer.
 - Show the next two departures on the watch. Identify each as a live prediction or a scheduled time, show the age of the data, and update the countdown locally.
 - Calculate when to leave by subtracting walking time and the buffer from the departure time. If the first departure is out of reach, suggest the next one. Hide the instruction to leave when cached data is stale. Handle the last bus, no service, and loss of connectivity.
-- Test both directions on the C3 between Palais de Justice and Amiral Mouchez. At a glance, the rider should know whether to leave now, wait, or check an outdated departure time.
+- Keep lines, stops and networks out of the code: they come only from the rider's settings. Line and stop names are shown as the operator supplies them, so test long names and accented characters.
+- Test both directions of the pilot commute (C3 between Palais de Justice and Amiral Mouchez, in Le Havre), and at least one other line of a different mode, such as a tram. At a glance, the rider should know whether to leave now, wait, or check an outdated departure time.
 
 ## 3. Select the home or work commute automatically
 
