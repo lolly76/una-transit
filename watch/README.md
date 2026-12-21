@@ -16,8 +16,8 @@ when to leave for the next reachable departure. The file format is in
 
 ## Set up
 
-Clone the [UNA SDK](https://github.com/UNAWatch/una-sdk) and point `UNA_SDK` at it. CI uses
-commit `1a27ae894da65725bd76e4707b92128f5e230941`. The simulator also needs the SDK's LVGL
+Clone the [UNA SDK](https://github.com/UNAWatch/una-sdk) and point `UNA_SDK` at it. The project is
+tested with commit `1a27ae894da65725bd76e4707b92128f5e230941`. The simulator also needs the SDK's LVGL
 submodule and SDL2:
 
 ```bash
