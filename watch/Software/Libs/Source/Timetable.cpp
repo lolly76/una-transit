@@ -124,7 +124,7 @@ bool daysFromYmd(int32_t ymd, int64_t& days)
 }
 
 TimetableResult timetableBoard(const char* data, size_t len, int64_t now, Board& out,
-                               TimetableInfo* info)
+                               TimetableInfo* info, int64_t leadSec)
 {
     if (data == nullptr || len == 0 || len > kMaxTimetableSize) {
         return TimetableResult::InvalidJson;
@@ -142,6 +142,9 @@ TimetableResult timetableBoard(const char* data, size_t len, int64_t now, Board&
     }
 
     Board board{};
+    // A frequent line can have more unreachable departures than the board
+    // holds; keep the reachable ones apart, so the advice finds the first one.
+    Board reachable{};
     if (!readBoardHeader(json, board)) {
         return TimetableResult::MissingField;
     }
@@ -241,14 +244,22 @@ TimetableResult timetableBoard(const char* data, size_t len, int64_t now, Board&
             const int64_t local = day * 86400 + t;
             const int64_t guess = local - offsetAt(offsets, offsetCount, local);
             const int64_t at = local - offsetAt(offsets, offsetCount, guess);
+            if (at >= now + leadSec) {
+                insert(reachable, at, static_cast<uint8_t>(l), lines);
+            }
             if (at > now) {
                 insert(board, at, static_cast<uint8_t>(l), lines);
             }
         }
     }
 
+    if (reachable.count > 0) {
+        board.count = reachable.count;
+        std::memcpy(board.departures, reachable.departures, sizeof(board.departures));
+    }
     board.generatedAt = now;  // a timetable does not go stale like real-time data
-    board.expired = today > lastDay;
+    // The last day's departures after midnight still run the day after.
+    board.expired = today > lastDay && board.count == 0;
     if (info != nullptr) {
         info->firstDay = firstDay;
         info->lastDay = lastDay;

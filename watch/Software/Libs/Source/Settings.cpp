@@ -72,6 +72,11 @@ Leg legAt(const Settings& settings, int64_t now, int32_t utcOffset)
     return afternoon != settings.swapLegs ? Leg::Return : Leg::Outbound;
 }
 
+int64_t timetableLeadSec(const Settings& settings)
+{
+    return static_cast<int64_t>(settings.walkMinutes + settings.bufferMinutes) * 60;
+}
+
 int64_t staleAfterSec(const Settings& settings)
 {
     return static_cast<int64_t>(settings.staleMinutes) * 60;

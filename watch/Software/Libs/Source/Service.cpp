@@ -322,7 +322,8 @@ bool Service::timetableBoardAt(int64_t now, Transit::Board& board, Transit::Time
     for (int attempt = 0; attempt < 3 && mTimetableSize > 0; ++attempt) {
         board = Transit::Board{};
         const Transit::TimetableResult result =
-            Transit::timetableBoard(sTimetable, mTimetableSize, now, board, &info);
+            Transit::timetableBoard(sTimetable, mTimetableSize, now, board, &info,
+                                    Transit::timetableLeadSec(mSettings));
         if (result != Transit::TimetableResult::Ok) {
             LOG_WARNING("Ignoring %s: error %d\n", legFile(mTimetableLeg), static_cast<int>(result));
             mHasLegFile[legIndex(mTimetableLeg)] = false;  // do not parse it every few seconds

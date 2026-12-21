@@ -60,6 +60,9 @@ bool parseClock(const char* text, int32_t& minutes);
 /// from settings.returnFrom, or the other way round with settings.swapLegs.
 Leg legAt(const Settings& settings, int64_t now, int32_t utcOffset);
 
+/// Walk and margin, in seconds, as applySettings() sets them on a timetable board.
+int64_t timetableLeadSec(const Settings& settings);
+
 /// Seconds after which data counts as old.
 int64_t staleAfterSec(const Settings& settings);
 

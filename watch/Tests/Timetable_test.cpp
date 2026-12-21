@@ -23,9 +23,10 @@ const std::string kTable = R"({
   "patterns": [ {"t": [28800, 29400, 90000], "l": [0, 0, 1]}, {"t": [36000]} ]
 })";
 
-TimetableResult load(const std::string& json, int64_t now, Board& board, TimetableInfo* info = nullptr)
+TimetableResult load(const std::string& json, int64_t now, Board& board, TimetableInfo* info = nullptr,
+                     int64_t leadSec = 0)
 {
-    return timetableBoard(json.data(), json.size(), now, board, info);
+    return timetableBoard(json.data(), json.size(), now, board, info, leadSec);
 }
 
 } // namespace
@@ -98,6 +99,75 @@ TEST(Timetable, NoServiceDayAndExpiry)
     char value[32];
     formatGlance(&b, a, place, sizeof(place), value, sizeof(value));
     EXPECT_STREQ(value, "Timetable expired");
+}
+
+TEST(Timetable, KeepsTheFirstReachableDepartureOnAFrequentLine)
+{
+    // Monday only, every two minutes from 08:02 to 08:12: more departures
+    // within the walk than the board holds.
+    const std::string table = R"({"schema":1,"line":"T","firstDay":20261221,"days":"a",)"
+                              R"("utcOffsets":[[1797721200,3600]],)"
+                              R"("patterns":[{"t":[28920,29040,29160,29280,29400,29520]}]})";
+    Board b{};
+    ASSERT_EQ(load(table, kEightParis, b, nullptr, 600), TimetableResult::Ok);
+    b.walkSec = 480;
+    b.bufferSec = 120;
+    ASSERT_EQ(b.count, 2u);
+    const Advice a = advise(&b, kEightParis);
+    EXPECT_EQ(a.action, Action::LeaveNow);
+    EXPECT_EQ(b.departures[a.departureIndex].at, kEightParis + 600);       // 08:10
+    ASSERT_GE(a.alternativeIndex, 0);
+    EXPECT_EQ(b.departures[a.alternativeIndex].at, kEightParis + 720);     // 08:12
+
+    // At 08:05 none can be reached any more: the next ones, too late.
+    const int64_t later = kEightParis + 300;
+    ASSERT_EQ(load(table, later, b, nullptr, 600), TimetableResult::Ok);
+    b.walkSec = 480;
+    b.bufferSec = 120;
+    ASSERT_EQ(b.count, 4u);
+    EXPECT_EQ(b.departures[0].at, kEightParis + 360);                      // 08:06
+    const Advice late = advise(&b, later);
+    EXPECT_EQ(late.action, Action::TooLate);
+    EXPECT_EQ(late.departureIndex, 0);
+}
+
+TEST(Timetable, LastDayRunsPastMidnight)
+{
+    // Monday is the last day, with a bus at 25:10 (Tuesday 01:10).
+    const std::string table = R"({"schema":1,"line":"T","firstDay":20261221,"days":"a",)"
+                              R"("utcOffsets":[[1797721200,3600]],)"
+                              R"("patterns":[{"t":[28800,90600]}]})";
+    const int64_t tuesday0030 = kEightParis + 16 * 3600 + 1800;
+    const int64_t tuesday0110 = kEightParis + 17 * 3600 + 600;
+    Board b{};
+    TimetableInfo info{};
+    ASSERT_EQ(load(table, tuesday0030, b, &info, 300), TimetableResult::Ok);
+    b.walkSec = 300;
+    EXPECT_FALSE(b.expired);
+    EXPECT_EQ(info.daysLeft, -1);
+    ASSERT_EQ(b.count, 1u);
+    EXPECT_EQ(b.departures[0].at, tuesday0110);
+    const Advice a = advise(&b, tuesday0030);
+    EXPECT_EQ(a.action, Action::Wait);
+    EXPECT_EQ(a.leaveInSec, 35 * 60);
+
+    // Once it has left, the timetable is over.
+    ASSERT_EQ(load(table, tuesday0110 + 60, b, &info, 300), TimetableResult::Ok);
+    EXPECT_TRUE(b.expired);
+    EXPECT_EQ(b.count, 0u);
+    EXPECT_EQ(advise(&b, tuesday0110 + 60).action, Action::Expired);
+}
+
+TEST(Timetable, NoServiceAtAll)
+{
+    // What make_timetable.py writes for days without any service.
+    const std::string table = R"({"schema":1,"line":"T","firstDay":20261221,"days":".",)"
+                              R"("utcOffsets":[[1797721200,3600]],"patterns":[]})";
+    Board b{};
+    ASSERT_EQ(load(table, kEightParis, b), TimetableResult::Ok);
+    EXPECT_EQ(b.count, 0u);
+    EXPECT_FALSE(b.expired);
+    EXPECT_EQ(advise(&b, kEightParis).action, Action::NoService);
 }
 
 TEST(Timetable, NeverStale)
