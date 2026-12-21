@@ -52,8 +52,9 @@ file. An app installed from the UNA store is in `Apps/<its app ID>/`. Leave the 
 the folder alone, eject the drive, then unplug. The glance reads the timetable each time it
 opens; no restart is needed for a new timetable.
 
-Make a new timetable before it runs out. Three days before, the glance shows
-`Update in 3d` in place of the direction; after the last day it shows `Timetable expired`.
+Make a new timetable before it runs out. From three days before, the title alternates between
+the direction and `Update in 3d` (`Update today` on the last day), so the direction stays
+readable; after the last day the glance shows `Timetable expired`.
 
 ## Way out and way back
 

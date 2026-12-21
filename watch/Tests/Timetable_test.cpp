@@ -208,3 +208,30 @@ TEST(Timetable, RejectsBadFiles)
               TimetableResult::InvalidValue);
     EXPECT_EQ(b.count, 3u);  // untouched
 }
+
+TEST(Timetable, RenewalNoticeAlternatesWithTheDirection)
+{
+    char text[32] = "x";
+    EXPECT_FALSE(renewalNotice(4, text, sizeof(text)));
+    EXPECT_STREQ(text, "");
+    ASSERT_TRUE(renewalNotice(3, text, sizeof(text)));
+    EXPECT_STREQ(text, "Update in 3d");
+    ASSERT_TRUE(renewalNotice(1, text, sizeof(text)));
+    EXPECT_STREQ(text, "Update in 1d");
+    ASSERT_TRUE(renewalNotice(0, text, sizeof(text)));
+    EXPECT_STREQ(text, "Update today");
+    ASSERT_TRUE(renewalNotice(-1, text, sizeof(text)));  // night buses after the last day
+    EXPECT_STREQ(text, "Update today");
+
+    // Two seconds of notice, then four of direction, at ten ticks a second.
+    int notice = 0;
+    for (uint32_t tick = 0; tick < 60; ++tick) {
+        notice += renewalTurn(tick) ? 1 : 0;
+    }
+    EXPECT_EQ(notice, 20);
+    EXPECT_TRUE(renewalTurn(0));
+    EXPECT_TRUE(renewalTurn(19));
+    EXPECT_FALSE(renewalTurn(20));
+    EXPECT_FALSE(renewalTurn(59));
+    EXPECT_TRUE(renewalTurn(60));
+}

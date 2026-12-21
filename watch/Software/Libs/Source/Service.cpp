@@ -454,15 +454,12 @@ void Service::refresh()
         std::snprintf(value, sizeof(value), "Timetable error");
     }
 
-    // A timetable about to run out takes the direction's place, so the rider
-    // copies a new one in time.
+    // A timetable about to run out: the notice alternates with the direction,
+    // which stays the only sign of the way the glance is showing.
+    char notice[GLANCE_TEXT_SIZE];
     if (board != nullptr && mBoardFromTimetable && !board->expired &&
-        mTimetableDaysLeft <= Transit::kTimetableWarnDays) {
-        if (mTimetableDaysLeft <= 0) {
-            std::snprintf(place, sizeof(place), "Update today");
-        } else {
-            std::snprintf(place, sizeof(place), "Update in %dd", static_cast<int>(mTimetableDaysLeft));
-        }
+        Transit::renewalNotice(mTimetableDaysLeft, notice, sizeof(notice)) && Transit::renewalTurn(mTicks)) {
+        std::snprintf(place, sizeof(place), "%s", notice);
     }
 
     // The badge shows the advised departure's line, which may be a variant.

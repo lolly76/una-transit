@@ -105,6 +105,28 @@ void insert(Board& board, int64_t at, uint8_t line, const LineInfo* lines)
 
 } // namespace
 
+bool renewalNotice(int32_t daysLeft, char* out, size_t outSize)
+{
+    if (outSize == 0) {
+        return false;
+    }
+    out[0] = '\0';
+    if (daysLeft > kTimetableWarnDays) {
+        return false;
+    }
+    if (daysLeft <= 0) {
+        std::snprintf(out, outSize, "Update today");
+    } else {
+        std::snprintf(out, outSize, "Update in %dd", static_cast<int>(daysLeft));
+    }
+    return true;
+}
+
+bool renewalTurn(uint32_t ticks)
+{
+    return (ticks / 20) % 3 == 0;
+}
+
 bool daysFromYmd(int32_t ymd, int64_t& days)
 {
     int64_t y = ymd / 10000;

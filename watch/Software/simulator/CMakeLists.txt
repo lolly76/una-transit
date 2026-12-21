@@ -84,8 +84,11 @@ if(BUILD_TESTING)
     add_test(NAME UnaTransitSeed_gtfs
         COMMAND ${Python3_EXECUTABLE} ${MINI_GTFS} --out "${CMAKE_CURRENT_BINARY_DIR}/mini-gtfs")
     set_tests_properties(UnaTransitSeed_gtfs PROPERTIES FIXTURES_SETUP gtfs)
+    # In its last days the title alternates between the notice and the direction.
     set(title_60 "Title: T1b? Plage")
-    set(title_2  "Title: T1b? Update in 1d")
+    set(title_2  "Title: T1b? Update in 1d" "Title: T1b? Plage")
+    set(reject_60 "Ignoring timetable" "Title: [^\\n]*Update")
+    set(reject_2  "Ignoring timetable")
     foreach(days 60 2)
         set(fs_root "${CMAKE_CURRENT_BINARY_DIR}/fs-timetable-${days}")
         add_test(NAME UnaTransitSeed_timetable_${days}
@@ -95,8 +98,8 @@ if(BUILD_TESTING)
         set_tests_properties(UnaTransitSeed_timetable_${days} PROPERTIES
             FIXTURES_REQUIRED gtfs FIXTURES_SETUP fs_timetable_${days})
         add_glance_test(timetable_${days} "${fs_root}" FIXTURE fs_timetable_${days}
-            EXPECT "Timetable: [0-9]+ bytes" "${title_${days}}" "Advice: (Leave|Next in)"
-            REJECT "Ignoring timetable")
+            EXPECT "Timetable: [0-9]+ bytes" ${title_${days}} "Advice: (Leave|Next in)"
+            REJECT ${reject_${days}})
     endforeach()
 
     # Way out and way back. The switch time is midnight, so the way back shows
