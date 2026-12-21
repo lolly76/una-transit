@@ -31,7 +31,6 @@ The screenshots come from the UNA simulator with made-up lines; [`tools/make_sto
 | [`docs/release.md`](docs/release.md) | Publishing the watch app on the UNA store |
 | [`store/`](store/listing.md) | Store listing and preview images |
 | [`docs/data-licences.md`](docs/data-licences.md) | Operators' timetable licences and how to credit them |
-| [`docs/una-requests.md`](docs/una-requests.md) | What the project asks UNA for: a Select button in glances, files from the phone |
 
 See the [project roadmap](ROADMAP.md) for milestones, pilot criteria, and technical references.
 
