@@ -1,8 +1,8 @@
 # Releasing the watch app on the UNA store
 
-**Public release is on hold pending [hardware validation and defect review](../ROADMAP.md#validation-status).**
+**Version 0.1.0 is released after testing in the simulator only, for the [UNA app competition](../store/competition.md). The [hardware checks](../ROADMAP.md#validation-status) come before the next release.**
 
-The planned distribution channel is the UNA app store, <https://apps.unawatch.com>.
+The distribution channel is the UNA app store, <https://apps.unawatch.com>.
 The store and the UNA phone app install it on the watch. The release script prepares the
 upload; a person signs in to the store, uploads and publishes.
 
@@ -39,13 +39,16 @@ upload; a person signs in to the store, uploads and publishes.
    It refuses a dirty tree, a missing tag or mismatched ids, runs the unit and simulator
    tests, builds the `.uapp` from scratch and writes `dist/UnaTransit_<version>.zip`.
 5. Install that exact `.uapp` on a watch, copy a `timetable.json` made with
-   `tools/make_timetable.py` to it and check the glance.
+   `tools/make_timetable.py` to it and check the glance. For 0.1.0, which had no watch to
+   test on, say so in the version notes.
 6. Push the tag.
 7. On the store, open the app's page, **Version** tab, **Upload New**, choose the zip, then
    **Release** and **Confirm and Publish**.
 
-Preview images go on the app's **Details** tab (up to 10, PNG or JPEG up to 1 MB). The
-simulator screenshots in `build/watch-sim/glance-*.bmp` can be converted to PNG for this.
+Preview images go on the app's **Details** tab (up to 10, PNG or JPEG up to 1 MB). The ones
+in `store/screenshots/` come from the simulator screenshots: after the simulator tests, run
+`python3 tools/make_store_images.py build/watch-sim <a TrueType font>`. The texts of the
+store page are in [store/listing.md](../store/listing.md).
 
 ## What the store does not cover
 

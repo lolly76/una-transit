@@ -26,6 +26,8 @@ The comparisons read GTFS times from noon minus 12 hours, as the watch does sinc
 
 ### Before public release
 
+Version 0.1.0 goes to the store before these checks, for the December 2026 [UNA app competition](store/competition.md), which accepts apps shown in the simulator. Its store page says it has not been tried on a watch. The checks below come before the next release.
+
 - [x] Resolve and retest wrong-direction advice after a corrupt return file [#50](https://github.com/lolly76/una-transit/issues/50), the hidden direction during renewal warnings [#51](https://github.com/lolly76/una-transit/issues/51), and the loss of walking time on malformed input [#52](https://github.com/lolly76/una-transit/issues/52). Work through the other open defects in the order of the [fix plan](#fix-plan). *Done in [#54](https://github.com/lolly76/una-transit/pull/54) and [#55](https://github.com/lolly76/una-transit/pull/55), retested on 6af3667 (table above). The battery measurement for [#14](https://github.com/lolly76/una-transit/issues/14) moves to the hardware check below.*
 - [ ] Install the build on a physical UNA Watch. Check the display, USB and BLE file transfers, reconnection, battery use and stability over several days. Investigate SDK and linker warnings during hardware validation.
 - [ ] Verify installation and settings through the official UNA app on both Android and iOS.
@@ -110,14 +112,14 @@ A fix that can only be confirmed on a watch (display, transfers, battery) stays 
 ## 4. Home or work direction without a phone
 
 - Done: the glance follows `timetable.json` in the morning and `timetable-return.json` from a time the rider sets in the UNA app (12:00 by default), or the other way round. `make_timetable.py --return-out` writes the way back. See [docs/timetable-file.md](docs/timetable-file.md).
-- Switching the direction on the watch itself is not possible yet: a glance receives no button presses (SDK service lifecycle). Ask UNA whether a glance could get one, for example a long press, or check whether a small companion watch app (a utility) could write the choice for the glance to read.
+- Switching the direction on the watch itself is not possible yet: a glance receives no button presses (SDK service lifecycle). Ask UNA whether a glance could get one, for example a long press, or check whether a small companion watch app (a utility) could write the choice for the glance to read. *Drafted in [docs/una-requests.md](docs/una-requests.md).*
 - Evaluate an optional GPS fix on the watch to tell home from work, and measure its battery cost before keeping it.
 - Pilot ten trips, five in each direction. Record the direction shown, whether it was right, and how often the rider had to switch it.
 - The personal-use version is ready when nine of ten trips show the right direction and a correct scheduled time.
 
 ## 5. Real time through the UNA app
 
-- Ask UNA for a data relay in its app: a watch app declares a source in its manifest, and the UNA app fetches it and writes the result to the app's folder when it syncs. The forum thread [letting watch apps share data and receive files](https://dev.unawatch.com/t/feature-ideas-letting-watch-apps-share-data-and-receive-files/119) and UNA's own roadmap item "Weather (App & Glance)" describe the same need.
+- Ask UNA for a data relay in its app: a watch app declares a source in its manifest, and the UNA app fetches it and writes the result to the app's folder when it syncs. The forum thread [letting watch apps share data and receive files](https://dev.unawatch.com/t/feature-ideas-letting-watch-apps-share-data-and-receive-files/119) and UNA's own roadmap item "Weather (App & Glance)" describe the same need. *Our use case is drafted in [docs/una-requests.md](docs/una-requests.md).*
 - If UNA offers it, request a Transit API key, check its permissions and quotas, and decide whether an intermediary service is needed so that no key ships in the app. Show live predictions, their age, and fall back to the timetable when they are stale.
 - Measure the age of the data when the rider opens the glance, with the phone locked for several hours, on Android and iOS. Initial target: data less than two minutes old on nine of ten trips; revisit it once the network's update frequency is known. Always flag stale data.
 - If no relay is available, decide whether real time is worth a companion app of our own. Only a phone app can do it without UNA, and it must coexist with the UNA app: only one app can transfer files to the watch at a time.
@@ -130,8 +132,8 @@ A fix that can only be confirmed on a watch (display, transfers, battery) stays 
 ## 7. Prepare for distribution
 
 - Ask another rider in a second city to set up their line from their operator's GTFS without changing the code.
-- Measure battery use with the glance open and with the timetable lookups. Review the operators' open-data licences and display terms, and the Transit API terms if real time is added.
-- Distribute the watch app through the UNA app store (see [docs/release.md](docs/release.md)). Consider listing the open-source code under the SDK's Community Apps.
+- Measure battery use with the glance open and with the timetable lookups. Review the operators' open-data licences and display terms, and the Transit API terms if real time is added. *Licences of the LiA and Twisto feeds reviewed on 21 December 2026: [docs/data-licences.md](docs/data-licences.md).*
+- Distribute the watch app through the UNA app store (see [docs/release.md](docs/release.md)). Consider listing the open-source code under the SDK's Community Apps. *Store texts and preview images: [store/listing.md](store/listing.md).*
 - Release a beta when setup is repeatable without help, the timetable tool works on Windows, macOS and Linux, and the difference between scheduled and live times is clear to riders.
 
 ## Dependencies and references
