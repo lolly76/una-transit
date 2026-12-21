@@ -8,7 +8,7 @@ The app is distributed through the UNA app store. Installation and settings thro
 
 ## Screenshots
 
-![The glance in turn: when to leave, the departure after it, the way home, too late on foot, no more service today, old data](store/screenshots/demo.gif)
+<img src="store/screenshots/demo.gif" width="384" alt="The glance in turn: when to leave, the departure after it, the way home, too late on foot, no more service today, old data">
 
 | | |
 |---|---|

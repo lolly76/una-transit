@@ -46,9 +46,10 @@ https://github.com/lolly76/una-transit/blob/main/docs/data-licences.md
 
 ## Preview images
 
-Upload these from `store/screenshots/` on the **Details** tab, in this order. They are made
-from the simulator with a made-up line by `tools/make_store_images.py`; each is 1024 x 512
-and under 20 KB.
+Upload these from `store/screenshots/` on the **Details** tab, in this order, then `demo.gif`,
+which shows them in turn. They are made from the simulator with a made-up line by
+`tools/make_store_images.py`. They are square, because the store crops its previews to a
+square: each PNG is 1024 x 1024 and under 30 KB, and the GIF 768 x 768 and under 200 KB.
 
 | File | Caption on the image |
 |---|---|
