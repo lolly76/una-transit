@@ -22,7 +22,7 @@ if(BUILD_TESTING)
     set(MAKE_DEPARTURES "${CMAKE_CURRENT_SOURCE_DIR}/../../../tools/make_departures.py")
 
     # One run per glance state, each against its own file system root.
-    foreach(scenario wait leave stale none)
+    foreach(scenario wait leave variant stale none)
         set(fs_root "${CMAKE_CURRENT_BINARY_DIR}/fs-${scenario}")
         add_test(NAME UnaTransitSeed_${scenario}
             COMMAND ${Python3_EXECUTABLE} ${MAKE_DEPARTURES} --scenario ${scenario} --line-color 3FA435

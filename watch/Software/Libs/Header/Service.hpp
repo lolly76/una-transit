@@ -27,6 +27,8 @@ private:
     void reloadBoard();
     void refresh();
     void showTitle(const char* line, const char* place, uint8_t badgeColor, uint8_t badgeText);
+    void showAdvice(const char* value, uint8_t color, const char* altLine, uint8_t altColor,
+                    const char* altText);
     void sendUpdate();
 
     static constexpr int16_t  kMarginX = 10;
@@ -35,7 +37,10 @@ private:
     static constexpr uint16_t kTextH   = 26;
     static constexpr int16_t  kValueY  = 27;
     static constexpr uint16_t kValueH  = 33;
-    static constexpr uint32_t kControlsUsed = 5;
+    // Second row when it also shows the alternative departure.
+    static constexpr int16_t  kSplitBadgeY = 33;
+    static constexpr int16_t  kSplitTextY  = 31;
+    static constexpr uint32_t kControlsUsed = 9;
 
     // Glance ticks arrive at 10 Hz; re-read the file every 5 s.
     static constexpr uint32_t kReloadEveryTicks = 50;
@@ -47,6 +52,10 @@ private:
     SDK::Glance::ControlText  mBadgeText;
     SDK::Glance::ControlText  mPlace;
     SDK::Glance::ControlText  mValue;
+    SDK::Glance::ControlLine  mSeparator;
+    SDK::Glance::ControlImage mAltBadge;
+    SDK::Glance::ControlText  mAltBadgeText;
+    SDK::Glance::ControlText  mAltText;
     int16_t                  mWidth;
 
     Transit::Board mBoard;
@@ -57,6 +66,8 @@ private:
     // new badge is drawn into the buffer that is not on screen.
     uint8_t mBadgePixels[2][Transit::kBadgePixels];
     uint8_t mBadgeBuffer;
+    uint8_t mAltBadgePixels[2][Transit::kSmallBadgePixels];
+    uint8_t mAltBadgeBuffer;
 
     const uint8_t* mShownIcon;
     char    mShownLine[Transit::kLineSize];
@@ -65,6 +76,9 @@ private:
     uint8_t mShownBadgeText;
     char    mShownValue[GLANCE_TEXT_SIZE];
     uint8_t mShownColor;
+    char    mShownAltLine[Transit::kLineSize];
+    uint8_t mShownAltColor;
+    char    mShownAltText[GLANCE_TEXT_SIZE];
 };
 
 #endif // SERVICE_HPP

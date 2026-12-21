@@ -132,7 +132,15 @@ uint16_t badgeWidth(const char* lineAscii)
     return width;
 }
 
-void renderBadge(uint8_t rgb222, uint16_t width, uint8_t* pixels)
+uint16_t smallBadgeWidth(const char* lineAscii)
+{
+    uint16_t width = static_cast<uint16_t>(textWidth(lineAscii, TextFont::SemiBold18) + 2 * kSmallBadgePadding);
+    if (width < kSmallBadgeHeight) width = kSmallBadgeHeight;
+    if (width > kSmallBadgeMaxWidth) width = kSmallBadgeMaxWidth;
+    return width;
+}
+
+void renderBadge(uint8_t rgb222, uint16_t width, uint8_t* pixels, uint16_t height, uint16_t radius)
 {
     if (width > kBadgeMaxWidth) {
         width = kBadgeMaxWidth;
@@ -140,9 +148,8 @@ void renderBadge(uint8_t rgb222, uint16_t width, uint8_t* pixels)
     const uint8_t r = (rgb222 >> 4) & 3;
     const uint8_t g = (rgb222 >> 2) & 3;
     const uint8_t b = rgb222 & 3;
-    const int radius = kBadgeRadius;
 
-    for (int y = 0; y < kBadgeHeight; ++y) {
+    for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
             // Coverage from 4 x 4 samples, so corners blend into the background.
             int inside = 0;
@@ -152,13 +159,14 @@ void renderBadge(uint8_t rgb222, uint16_t width, uint8_t* pixels)
                     const float py = static_cast<float>(y) + (static_cast<float>(sy) + 0.5f) / 4.0f;
                     float cx = px;
                     float cy = py;
-                    if (px < radius) cx = static_cast<float>(radius);
-                    else if (px > width - radius) cx = static_cast<float>(width - radius);
-                    if (py < radius) cy = static_cast<float>(radius);
-                    else if (py > kBadgeHeight - radius) cy = static_cast<float>(kBadgeHeight - radius);
+                    const float r = static_cast<float>(radius);
+                    if (px < r) cx = r;
+                    else if (px > width - r) cx = static_cast<float>(width) - r;
+                    if (py < r) cy = r;
+                    else if (py > height - r) cy = static_cast<float>(height) - r;
                     const float dx = px - cx;
                     const float dy = py - cy;
-                    if (dx * dx + dy * dy <= static_cast<float>(radius * radius)) {
+                    if (dx * dx + dy * dy <= r * r) {
                         ++inside;
                     }
                 }
@@ -197,6 +205,57 @@ TitleLayout layoutTitle(const char* lineAscii, char* text, size_t textSize,
     }
     layout.textX = x;
     return layout;
+}
+
+AdviceLayout layoutAdvice(const char* mainText, const char* altLine, char* altText,
+                          uint16_t rowWidth)
+{
+    constexpr uint16_t kGap = 6;       // on each side of the separator
+    constexpr uint16_t kBadgeGap = 4;  // between the small badge and the minutes
+
+    AdviceLayout layout{};
+    if (altText == nullptr || altText[0] == '\0') {
+        return layout;
+    }
+    const bool badge = altLine != nullptr && altLine[0] != '\0';
+    const uint16_t badgeW = badge ? smallBadgeWidth(altLine) : 0;
+
+    // Largest first: instruction in 20 px, then 18 px, then the minutes alone.
+    struct Try { TextFont font; bool shortAlt; };
+    const Try tries[] = { {TextFont::SemiBold20, false}, {TextFont::SemiBold18, false},
+                          {TextFont::SemiBold18, true} };
+    for (const Try& t : tries) {
+        if (t.shortAlt) {
+            char* space = std::strchr(altText, ' ');
+            if (space != nullptr) {
+                *space = '\0';
+            }
+        }
+        const uint16_t mainW = textWidth(mainText, t.font);
+        const uint16_t altW = textWidth(altText, TextFont::SemiBold18);
+        const uint16_t total = static_cast<uint16_t>(mainW + 2 * kGap + 1 +
+                                                     (badge ? badgeW + kBadgeGap : 0) + altW);
+        if (total > rowWidth) {
+            continue;
+        }
+        int16_t x = static_cast<int16_t>((rowWidth - total) / 2);
+        layout.split = true;
+        layout.mainFont = t.font;
+        layout.mainX = x;
+        layout.mainWidth = mainW;
+        x = static_cast<int16_t>(x + mainW + kGap);
+        layout.separatorX = x;
+        x = static_cast<int16_t>(x + 1 + kGap);
+        if (badge) {
+            layout.altBadgeX = x;
+            layout.altBadgeWidth = badgeW;
+            x = static_cast<int16_t>(x + badgeW + kBadgeGap);
+        }
+        layout.altTextX = x;
+        layout.altTextWidth = altW;
+        return layout;
+    }
+    return AdviceLayout{};
 }
 
 } // namespace Transit

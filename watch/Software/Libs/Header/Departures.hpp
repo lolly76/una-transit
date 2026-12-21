@@ -25,8 +25,11 @@ constexpr const char* kFileName        = "departures.json";
 enum class Mode : uint8_t { Bus, Tram, Metro, Train, Ferry };
 
 struct Departure {
-    int64_t at;    // Unix seconds, UTC
-    bool    live;  // real-time prediction rather than a scheduled time
+    int64_t at;               // Unix seconds, UTC
+    bool    live;             // real-time prediction rather than a scheduled time
+    char    line[kLineSize];  // a variant or another line; empty: the board's line
+    bool    hasLineColor;
+    uint8_t lineColor;        // glance RGB222 byte
 };
 
 struct Board {
@@ -71,11 +74,21 @@ struct Advice {
     int     departureIndex;  // departure the advice is about, -1 when none
     int64_t departsInSec;    // seconds until that departure
     int64_t leaveInSec;      // seconds until the rider must leave for it
+    int     alternativeIndex;  // departure after that one, in case it is missed; -1 when none
+    int64_t alternativeInSec;       // seconds until the alternative departs
+    int64_t alternativeLeaveInSec;  // seconds until the rider must leave for it
 };
 
 /// Decide what to tell the rider at @p now (Unix seconds). Pass nullptr when no
 /// board has been received.
 Advice advise(const Board* board, int64_t now, int64_t staleAfterSec = kDefaultStaleSec);
+
+/// Line of a departure: its own when given, else the board's.
+const char* lineOf(const Board& board, int index);
+
+/// Badge colour of a departure: its own, else the board's when it is the
+/// board's line, else @p fallback.
+uint8_t lineColorOf(const Board& board, int index, uint8_t fallback);
 
 /// Whole minutes for display, rounded down, never negative.
 int64_t displayMinutes(int64_t seconds);
@@ -85,6 +98,11 @@ int64_t displayMinutes(int64_t seconds);
 /// without a board) and the instruction line.
 void formatGlance(const Board* board, const Advice& advice,
                   char* place, size_t placeSize, char* value, size_t valueSize);
+
+/// Text for the alternative departure, e.g. "19 min", in the same terms as the
+/// instruction: time to leave after "Leave in"/"Leave now", time to departure
+/// after "Next in". Empty when there is none.
+void formatAlternative(const Advice& advice, char* out, size_t outSize);
 
 /// Copy at most dstSize - 1 bytes, never splitting a UTF-8 character.
 void copyUtf8(char* dst, size_t dstSize, const char* src, size_t srcLen);

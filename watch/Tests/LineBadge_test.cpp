@@ -133,3 +133,50 @@ TEST(LineBadge, NoBadgeWithoutALine)
     EXPECT_EQ(l.badgeWidth, 0);
     EXPECT_LT(l.iconX, l.textX);
 }
+
+TEST(LineBadge, RendersSmallBadge)
+{
+    const uint16_t w = smallBadgeWidth("C3b");
+    std::vector<uint8_t> px(kSmallBadgePixels, 0xAA);
+    renderBadge(0x30, w, px.data(), kSmallBadgeHeight, kSmallBadgeRadius);
+    EXPECT_EQ(px[0] >> 6, 0);
+    EXPECT_EQ(px[static_cast<size_t>(10) * w + w / 2], 0xC0 | 0x03);  // opaque red
+    EXPECT_EQ(px[static_cast<size_t>(w) * kSmallBadgeHeight], 0xAA);
+}
+
+TEST(LineBadge, SplitsTheAdviceRow)
+{
+    char alt[16] = "25 min";
+    AdviceLayout l = layoutAdvice("Leave now", nullptr, alt, 220);
+    ASSERT_TRUE(l.split);
+    EXPECT_EQ(l.mainFont, TextFont::SemiBold20);
+
+    // A longer instruction drops to the smaller font before anything is cut.
+    l = layoutAdvice("Leave in 4 min", nullptr, alt, 220);
+    ASSERT_TRUE(l.split);
+    EXPECT_EQ(l.mainFont, TextFont::SemiBold18);
+    EXPECT_STREQ(alt, "25 min");
+    EXPECT_EQ(l.altBadgeWidth, 0);
+    EXPECT_LT(l.mainX + l.mainWidth, l.separatorX);
+    EXPECT_LT(l.separatorX, l.altTextX);
+    EXPECT_LE(l.altTextX + l.altTextWidth, 220);
+}
+
+TEST(LineBadge, ShrinksForAVariantBadge)
+{
+    char alt[16] = "25 min";
+    AdviceLayout l = layoutAdvice("Leave in 4 min", "C3b", alt, 220);
+    ASSERT_TRUE(l.split);
+    EXPECT_GT(l.altBadgeWidth, 0);
+    EXPECT_LT(l.altBadgeX, l.altTextX);
+    EXPECT_LE(l.altTextX + l.altTextWidth, 220);
+    EXPECT_EQ(l.altTextWidth, textWidth(alt, TextFont::SemiBold18));
+}
+
+TEST(LineBadge, DropsTheAlternativeWhenNothingFits)
+{
+    char alt[16] = "25 min";
+    EXPECT_FALSE(layoutAdvice("Leave in 4 min", "NOCTAMB", alt, 120).split);
+    char none[4] = "";
+    EXPECT_FALSE(layoutAdvice("Leave now", nullptr, none, 220).split);
+}

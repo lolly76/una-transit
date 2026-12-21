@@ -55,12 +55,18 @@ Service::Service(SDK::Kernel& kernel)
     , mBadgeText()
     , mPlace()
     , mValue()
+    , mSeparator(nullptr, 0)  // ControlLine has no default constructor; bound in createGuiControls()
+    , mAltBadge()
+    , mAltBadgeText()
+    , mAltText()
     , mWidth(240)
     , mBoard{}
     , mHasBoard(false)
     , mTicks(0)
     , mBadgePixels{}
     , mBadgeBuffer(0)
+    , mAltBadgePixels{}
+    , mAltBadgeBuffer(0)
     , mShownIcon(nullptr)
     , mShownLine{}
     , mShownPlace{}
@@ -68,6 +74,9 @@ Service::Service(SDK::Kernel& kernel)
     , mShownBadgeText(0xFF)
     , mShownValue{}
     , mShownColor(0xFF)
+    , mShownAltLine{}
+    , mShownAltColor(0xFF)
+    , mShownAltText{"-"}
 {
 }
 
@@ -156,6 +165,33 @@ void Service::createGuiControls()
         .color(GlanceColor_t::GLANCE_COLOR_GRAY)
         .setText("---")
         .alignment(GlanceAlignH_t::GLANCE_ALIGN_H_CENTER);
+
+    mSeparator = mGlanceUI.createLine();
+    mSeparator.init({0, static_cast<uint16_t>(kSplitBadgeY)},
+                    {0, static_cast<uint16_t>(kSplitBadgeY + Transit::kSmallBadgeHeight)},
+                    GlanceColor_t::GLANCE_COLOR_GRAY_DARK);
+    mSeparator.hide();
+
+    mAltBadge = mGlanceUI.createImage();
+    mAltBadge.init({0, static_cast<uint16_t>(kSplitBadgeY)},
+                   {Transit::kSmallBadgeHeight, Transit::kSmallBadgeHeight}, mAltBadgePixels[0]);
+    mAltBadge.hide();
+
+    mAltBadgeText = mGlanceUI.createText();
+    mAltBadgeText.pos({0, static_cast<uint16_t>(kSplitBadgeY - 2)}, {1, kTextH})
+        .font(GlanceFont_t::GLANCE_FONT_POPPINS_SEMIBOLD_18)
+        .color(Transit::kColorWhite)
+        .setText("")
+        .alignment(GlanceAlignH_t::GLANCE_ALIGN_H_CENTER);
+    mAltBadgeText.hide();
+
+    mAltText = mGlanceUI.createText();
+    mAltText.pos({0, static_cast<uint16_t>(kSplitTextY + 1)}, {1, kTextH})
+        .font(GlanceFont_t::GLANCE_FONT_POPPINS_SEMIBOLD_18)
+        .color(GlanceColor_t::GLANCE_COLOR_GRAY)
+        .setText("")
+        .alignment(GlanceAlignH_t::GLANCE_ALIGN_H_LEFT);
+    mAltText.hide();
 }
 
 void Service::onGlanceTick()
@@ -205,15 +241,16 @@ void Service::refresh()
     char value[GLANCE_TEXT_SIZE];
     Transit::formatGlance(board, advice, place, sizeof(place), value, sizeof(value));
 
+    // The badge shows the advised departure's line, which may be a variant.
     char line[Transit::kLineSize] = "";
     uint8_t badgeColor = Transit::kDefaultLineColor;
     if (board != nullptr) {
-        Transit::foldToAscii(board->line, std::strlen(board->line), line, sizeof(line));
-        if (board->hasLineColor) {
-            badgeColor = board->lineColor;
-        }
+        const char* code = Transit::lineOf(*board, advice.departureIndex);
+        Transit::foldToAscii(code, std::strlen(code), line, sizeof(line));
+        badgeColor = Transit::lineColorOf(*board, advice.departureIndex, Transit::kDefaultLineColor);
     }
-    const uint8_t badgeText = (board != nullptr && board->hasLineTextColor)
+    const uint8_t badgeText = (board != nullptr && board->hasLineTextColor &&
+                               std::strcmp(Transit::lineOf(*board, advice.departureIndex), board->line) == 0)
                                   ? board->lineTextColor
                                   : Transit::contrastingText(badgeColor);
     showTitle(line, place, badgeColor, badgeText);
@@ -225,16 +262,94 @@ void Service::refresh()
         mShownIcon = icon;
     }
 
-    // setText() and color() invalidate the form, so only touch what changed.
-    if (std::strcmp(mShownValue, value) != 0) {
-        mValue.setText(value);
-        std::strcpy(mShownValue, value);
+    // The departure after the advised one, with its badge when it is another
+    // line or a variant.
+    char altText[GLANCE_TEXT_SIZE];
+    Transit::formatAlternative(advice, altText, sizeof(altText));
+    char altLine[Transit::kLineSize] = "";
+    uint8_t altColor = Transit::kDefaultLineColor;
+    if (board != nullptr && advice.alternativeIndex >= 0) {
+        const char* code = Transit::lineOf(*board, advice.alternativeIndex);
+        if (std::strcmp(code, Transit::lineOf(*board, advice.departureIndex)) != 0) {
+            Transit::foldToAscii(code, std::strlen(code), altLine, sizeof(altLine));
+            altColor = Transit::lineColorOf(*board, advice.alternativeIndex, Transit::kDefaultLineColor);
+        }
     }
-    const uint8_t color = colorFor(advice.action);
-    if (mShownColor != color) {
-        mValue.color(color);
-        mShownColor = color;
+    showAdvice(value, colorFor(advice.action), altLine, altColor, altText);
+}
+
+void Service::showAdvice(const char* value, uint8_t color, const char* altLine, uint8_t altColor,
+                         const char* altText)
+{
+    // setText(), color() and pos() invalidate the form, so only touch what changed.
+    if (std::strcmp(mShownValue, value) == 0 && mShownColor == color &&
+        std::strcmp(mShownAltLine, altLine) == 0 && mShownAltColor == altColor &&
+        std::strcmp(mShownAltText, altText) == 0) {
+        return;
     }
+    std::strcpy(mShownValue, value);
+    mShownColor = color;
+    std::strcpy(mShownAltLine, altLine);
+    mShownAltColor = altColor;
+    std::strcpy(mShownAltText, altText);
+
+    const uint16_t row = static_cast<uint16_t>(mWidth - 2 * kMarginX);
+    char alt[GLANCE_TEXT_SIZE];
+    std::strcpy(alt, altText);
+    const Transit::AdviceLayout layout = Transit::layoutAdvice(value, altLine, alt, row);
+
+    mValue.setText(value).color(color);
+    if (!layout.split) {
+        mValue.pos({kMarginX, kValueY}, {row, kValueH})
+            .font(GlanceFont_t::GLANCE_FONT_POPPINS_SEMIBOLD_25)
+            .alignment(GlanceAlignH_t::GLANCE_ALIGN_H_CENTER);
+        mSeparator.hide();
+        mSeparator.invalidate();
+        mAltBadge.hide();
+        mAltBadge.invalidate();
+        mAltBadgeText.hide();
+        mAltBadgeText.invalidate();
+        mAltText.hide();
+        mAltText.invalidate();
+        return;
+    }
+
+    const bool big = layout.mainFont == Transit::TextFont::SemiBold20;
+    // A few pixels of slack: the simulator draws a slightly wider font.
+    mValue.pos({static_cast<uint16_t>(kMarginX + layout.mainX), static_cast<uint16_t>(big ? kSplitTextY : kSplitTextY + 1)},
+               {static_cast<uint16_t>(layout.mainWidth + 4), kTextH})
+        .font(big ? GlanceFont_t::GLANCE_FONT_POPPINS_SEMIBOLD_20 : GlanceFont_t::GLANCE_FONT_POPPINS_SEMIBOLD_18)
+        .alignment(GlanceAlignH_t::GLANCE_ALIGN_H_LEFT);
+
+    const uint16_t sepX = static_cast<uint16_t>(kMarginX + layout.separatorX);
+    mSeparator.pos({sepX, static_cast<uint16_t>(kSplitBadgeY)})
+        .to({sepX, static_cast<uint16_t>(kSplitBadgeY + Transit::kSmallBadgeHeight)});
+    mSeparator.show();
+
+    if (layout.altBadgeWidth > 0) {
+        mAltBadgeBuffer ^= 1;
+        uint8_t* pixels = mAltBadgePixels[mAltBadgeBuffer];
+        Transit::renderBadge(altColor, layout.altBadgeWidth, pixels, Transit::kSmallBadgeHeight,
+                             Transit::kSmallBadgeRadius);
+        const uint16_t x = static_cast<uint16_t>(kMarginX + layout.altBadgeX);
+        mAltBadge.init({x, static_cast<uint16_t>(kSplitBadgeY)}, {layout.altBadgeWidth, Transit::kSmallBadgeHeight},
+                       pixels);
+        mAltBadge.show();
+        mAltBadgeText.pos({x, static_cast<uint16_t>(kSplitBadgeY - 2)}, {layout.altBadgeWidth, kTextH})
+            .color(Transit::contrastingText(altColor))
+            .setText(altLine);
+        mAltBadgeText.show();
+    } else {
+        mAltBadge.hide();
+        mAltBadge.invalidate();
+        mAltBadgeText.hide();
+        mAltBadgeText.invalidate();
+    }
+
+    mAltText.pos({static_cast<uint16_t>(kMarginX + layout.altTextX), static_cast<uint16_t>(kSplitTextY + 1)},
+                 {static_cast<uint16_t>(layout.altTextWidth + 4), kTextH})
+        .setText(alt);
+    mAltText.show();
 }
 
 void Service::showTitle(const char* line, const char* place, uint8_t badgeColor, uint8_t badgeText)

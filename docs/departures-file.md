@@ -39,7 +39,7 @@ board.
   "bufferSec": 60,
   "departures": [
     { "at": 1766300420, "live": true },
-    { "at": 1766300900, "live": false }
+    { "at": 1766300900, "live": false, "line": "C3b" }
   ]
 }
 ```
@@ -59,6 +59,8 @@ board.
 | `departures` | array | yes | 0 to 4 departures. An empty array means no service. |
 | `departures[].at` | int | yes | Departure time at the stop, in Unix seconds (UTC). |
 | `departures[].live` | bool | no | `true` for a real-time prediction, `false` for a scheduled time. Default `false`. |
+| `departures[].line` | string | no | Line of this departure when it differs from `line`: a variant (`C3b`) or another line serving the same stop and direction. Up to 7 bytes. Default `line`. |
+| `departures[].lineColor` | string | no | Badge colour for that line, same format as `lineColor`. Default `lineColor` when the departure is on `line`, else teal. |
 
 Strings longer than the limit are cut at a UTF-8 character boundary. The glance fonts
 have ASCII glyphs only, so the watch shows accented letters without their accents
@@ -86,6 +88,14 @@ Let `leaveAt = at - walkSec - bufferSec` for each departure.
 | Too late | Every upcoming departure has `leaveAt` in the past | Time to the next departure |
 | Leave now | First reachable departure has `leaveAt` within a minute | `Leave now` |
 | Wait | Otherwise | `Leave in N min` |
+
+When the rider might miss the advised departure, the glance also shows the one after it, at
+the right of the instruction and after a thin separator: `Leave in 3 min | 15 min`. The second
+number means the same as the first: when to leave for that departure, or, in the "Too late"
+state, when it departs. If that departure is on another line or a variant, its code is shown
+on a small badge (`Leave in 3 min | [C3b] 18`). The instruction gets a smaller font to make
+room; when even that does not fit, only the instruction is shown. The badge in the title row
+shows the line of the advised departure.
 
 The two-minute stale threshold is the pilot's initial target and will be revisited
 once the network's update frequency has been measured.

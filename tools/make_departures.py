@@ -22,9 +22,18 @@ SCENARIOS = {
     "toolate": {"age": 10, "departures": [(120, True), (300, False)]},
     # Fetched 8 minutes ago: no instruction to leave.
     "stale": {"age": 480, "departures": [(420, True), (1020, False)]},
+    # Leave in 4 min; if that bus is missed, a short-turn variant 15 min later.
+    "variant": {"age": 10, "departures": [(600, True), (1500, False, "C3b")]},
     # No more service tonight.
     "none": {"age": 10, "departures": []},
 }
+
+
+def departure(now, offset, live, line=None):
+    item = {"at": now + offset, "live": live}
+    if line:
+        item["line"] = line
+    return item
 
 
 def build(scenario, now, line, stop, direction, walk, buffer, line_color=None, line_text_color=None,
@@ -38,7 +47,7 @@ def build(scenario, now, line, stop, direction, walk, buffer, line_color=None, l
         "direction": direction,
         "walkSec": walk,
         "bufferSec": buffer,
-        "departures": [{"at": now + offset, "live": live} for offset, live in spec["departures"]],
+        "departures": [departure(now, *d) for d in spec["departures"]],
     }
     if mode:
         board["mode"] = mode

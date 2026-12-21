@@ -86,7 +86,52 @@ int firstAfter(const Board& board, int64_t now)
     return -1;
 }
 
+// The departure after the advised one, for a rider who may miss it.
+void setAlternative(const Board& board, int64_t now, Advice& advice)
+{
+    const size_t i = static_cast<size_t>(advice.departureIndex) + 1;
+    if (advice.departureIndex >= 0 && i < board.count) {
+        advice.alternativeIndex = static_cast<int>(i);
+        advice.alternativeInSec = board.departures[i].at - now;
+        advice.alternativeLeaveInSec =
+            advice.alternativeInSec - static_cast<int64_t>(board.walkSec) - board.bufferSec;
+    }
+}
+
 } // namespace
+
+const char* lineOf(const Board& board, int index)
+{
+    if (index >= 0 && static_cast<size_t>(index) < board.count &&
+        board.departures[index].line[0] != '\0') {
+        return board.departures[index].line;
+    }
+    return board.line;
+}
+
+uint8_t lineColorOf(const Board& board, int index, uint8_t fallback)
+{
+    if (index >= 0 && static_cast<size_t>(index) < board.count && board.departures[index].hasLineColor) {
+        return board.departures[index].lineColor;
+    }
+    if (board.hasLineColor && std::strcmp(lineOf(board, index), board.line) == 0) {
+        return board.lineColor;
+    }
+    return fallback;
+}
+
+void formatAlternative(const Advice& advice, char* out, size_t outSize)
+{
+    if (outSize == 0) {
+        return;
+    }
+    out[0] = '\0';
+    if (advice.alternativeIndex >= 0) {
+        const bool leave = advice.action == Action::Wait || advice.action == Action::LeaveNow;
+        const int64_t sec = leave ? advice.alternativeLeaveInSec : advice.alternativeInSec;
+        std::snprintf(out, outSize, "%lld min", static_cast<long long>(displayMinutes(sec)));
+    }
+}
 
 void copyUtf8(char* dst, size_t dstSize, const char* src, size_t srcLen)
 {
@@ -159,6 +204,10 @@ ParseResult parseBoard(const char* data, size_t len, Board& out)
         std::snprintf(query, sizeof(query), "departures[%u].live", static_cast<unsigned>(i));
         d.live = false;
         json.get(query, d.live);
+        std::snprintf(query, sizeof(query), "departures[%u].line", static_cast<unsigned>(i));
+        readString(json, query, d.line, sizeof(d.line));
+        std::snprintf(query, sizeof(query), "departures[%u].lineColor", static_cast<unsigned>(i));
+        readOptionalColor(json, query, d.hasLineColor, d.lineColor);
     }
     board.count = total;
     sortDepartures(board.departures, board.count);
@@ -169,7 +218,7 @@ ParseResult parseBoard(const char* data, size_t len, Board& out)
 
 Advice advise(const Board* board, int64_t now, int64_t staleAfterSec)
 {
-    Advice advice{Action::NoData, 0, -1, 0, 0};
+    Advice advice{Action::NoData, 0, -1, 0, 0, -1, 0, 0};
     if (board == nullptr) {
         return advice;
     }
@@ -200,6 +249,7 @@ Advice advise(const Board* board, int64_t now, int64_t staleAfterSec)
             advice.departsInSec = board->departures[i].at - now;
             advice.leaveInSec = leaveIn;
             advice.action = leaveIn < kLeaveNowWindowSec ? Action::LeaveNow : Action::Wait;
+            setAlternative(*board, now, advice);
             return advice;
         }
     }
@@ -207,6 +257,7 @@ Advice advise(const Board* board, int64_t now, int64_t staleAfterSec)
     advice.action = Action::TooLate;
     advice.departureIndex = next;
     advice.departsInSec = board->departures[next].at - now;
+    setAlternative(*board, now, advice);
     return advice;
 }
 
