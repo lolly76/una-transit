@@ -34,7 +34,7 @@ SCHEMA = 1
 MAX_FILE_BYTES = 16 * 1024   # what the watch reads; keep in step with kMaxTimetableSize
 MAX_PATTERNS = 52            # day letters a-z, A-Z
 MAX_LINES = 8
-MAX_PER_DAY = 400            # departures in one service day, as the watch caps them
+MAX_PER_DAY = 400            # departures in one service day, the format's limit
 DAY_LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 NO_SERVICE = "."
 
@@ -77,6 +77,11 @@ def parse_time(text):
     """GTFS HH:MM:SS, possibly past 24:00, to seconds."""
     h, m, s = (int(x) for x in text.split(":"))
     return h * 3600 + m * 60 + s
+
+
+def clock(seconds):
+    """Seconds after the start of the service day to HH:MM, possibly past 24:00."""
+    return f"{seconds // 3600:02d}:{seconds // 60 % 60:02d}"
 
 
 def parse_date(text):
@@ -184,12 +189,26 @@ def build(feed, lines, from_query, to_query, start, days, direction=None, line_c
         if t["route_id"] in route_line:
             trips[t["trip_id"]] = t
 
+    # Trips repeated through a time window (frequencies.txt): their stop times are a
+    # template, shifted to each start.
+    frequencies = {}
+    for f in feed.rows("frequencies.txt"):
+        if f["trip_id"] in trips:
+            frequencies.setdefault(f["trip_id"], []).append(f)
+    first_time = {}  # trip_id -> (stop_sequence, seconds) of a repeated trip's first stop
+
     # Departure from the origin, for trips that reach the destination afterwards.
     calls = {}
     for st in feed.rows("stop_times.txt"):
-        if st["trip_id"] in trips and (st["stop_id"] in origin or st["stop_id"] in dest):
-            calls.setdefault(st["trip_id"], []).append(st)
+        trip_id = st["trip_id"]
+        if trip_id in frequencies:
+            seq, time = int(st["stop_sequence"]), st["departure_time"] or st["arrival_time"]
+            if time and (trip_id not in first_time or seq < first_time[trip_id][0]):
+                first_time[trip_id] = (seq, parse_time(time))
+        if trip_id in trips and (st["stop_id"] in origin or st["stop_id"] in dest):
+            calls.setdefault(trip_id, []).append(st)
     departures = []  # (service_id, seconds, line index)
+    estimated = []   # frequency windows without fixed times, left out
     used_origin, used_dest = {}, {}  # stop name -> trips, to name the stops actually served
     for trip_id, items in calls.items():
         items.sort(key=lambda s: int(s["stop_sequence"]))
@@ -201,12 +220,36 @@ def build(feed, lines, from_query, to_query, start, days, direction=None, line_c
                     board, board_stop = parse_time(time), st["stop_id"]
             elif board is not None and st["stop_id"] in dest and st.get("drop_off_type", "0") != "1":
                 trip = trips[trip_id]
-                departures.append((trip["service_id"], board, route_line[trip["route_id"]]))
+                line = route_line[trip["route_id"]]
+                if trip_id not in frequencies:
+                    departures.append((trip["service_id"], board, line))
+                else:
+                    offset = board - first_time.get(trip_id, (0, board))[1]
+                    for f in frequencies[trip_id]:
+                        begin, end = parse_time(f["start_time"]), parse_time(f["end_time"])
+                        headway = int(f["headway_secs"])
+                        if f.get("exact_times") != "1":
+                            # Only a headway: the times are not known in advance.
+                            estimated.append((wanted[line], begin, end, headway))
+                            continue
+                        if headway <= 0:
+                            raise SystemExit(f"Trip {trip_id}: headway_secs must be positive.")
+                        run = begin
+                        while run < end:  # the window's end is exclusive
+                            departures.append((trip["service_id"], run + offset, line))
+                            run += headway
                 for used, sid in ((used_origin, board_stop), (used_dest, st["stop_id"])):
                     name = stops[sid]["stop_name"]
                     used[name] = used.get(name, 0) + 1
                 break
+    for line, begin, end, headway in sorted(set(estimated)):
+        print(f"Warning: line {line} runs about every {headway // 60} min from {clock(begin)} to "
+              f"{clock(end)} with no fixed times (GTFS frequencies, exact_times 0). Those "
+              f"departures are left out of the timetable.", file=sys.stderr)
     if not departures:
+        if estimated:
+            raise SystemExit("These lines only give a frequency between the two stops, no fixed "
+                             "times, so the watch cannot show departures.")
         raise SystemExit("No trip of these lines goes from the first stop to the second. "
                          "Check the direction, or the stops with --find-stop.")
 
@@ -226,7 +269,10 @@ def build(feed, lines, from_query, to_query, start, days, direction=None, line_c
     patterns, letters = [], []
     day = start
     while day <= last:
-        times = tuple(sorted(by_day.get(day, ())))[:MAX_PER_DAY]
+        times = tuple(sorted(by_day.get(day, ())))
+        if len(times) > MAX_PER_DAY:
+            raise SystemExit(f"{day}: {len(times)} departures; a timetable holds up to "
+                             f"{MAX_PER_DAY} a day. Use fewer --line.")
         if not times:
             letters.append(NO_SERVICE)
         else:
@@ -347,9 +393,12 @@ def write_table(table, out):
 
     per_day = [len(p["t"]) for p in table["patterns"]]
     first = dt.date(table["firstDay"] // 10000, table["firstDay"] // 100 % 100, table["firstDay"] % 100)
+    if per_day:
+        service = f"{len(per_day)} day types, {min(per_day)}-{max(per_day)} departures a day"
+    else:
+        service = "no departures (no service on these days)"
     print(f"{table['line']} {table['stop']} -> {table['direction']}: {len(table['days'])} days from "
-          f"{first}, {len(per_day)} day types, {min(per_day)}-{max(per_day)} departures a day, "
-          f"{size} bytes", file=sys.stderr)
+          f"{first}, {service}, {size} bytes", file=sys.stderr)
 
 if __name__ == "__main__":
     sys.exit(main())

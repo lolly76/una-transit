@@ -36,6 +36,11 @@ Windows, if it reports an unknown time zone, run `pip install tzdata` once.
    with `--find-stop` that the stop on the other side of the road has the same name; if not,
    run the tool a second time with the names swapped.
 
+Trips that a feed gives as a frequency (`frequencies.txt`) are included when their times are
+fixed (`exact_times` 1). Those with only an approximate interval ("about every 10 minutes") are
+left out with a warning, since the watch would show them as exact. A day with more than 400
+departures is refused rather than cut short.
+
 The tool prints the days covered, the number of departures a day and the file size. The watch
 reads up to 16 KiB; a typical city line takes 2 to 3 KiB for 60 days.
 
@@ -105,7 +110,7 @@ the timetable; without them, the defaults are 5 and 1 minutes.
 | `firstDay` | yes | First service day, as the number YYYYMMDD. |
 | `days` | yes | One character per service day from `firstDay`: `a` to `z` then `A` to `Z` pick a pattern, `.` means no service. Holidays and school holidays are already resolved by the tool. |
 | `utcOffsets` | yes | Pairs `[unix, offset]`: from that instant on, local time is UTC plus `offset` seconds. Covers every clock change in the period, so the watch needs no time-zone database. |
-| `patterns` | yes | The departures of one kind of day. `t`: times in seconds after the start of the service day, in local time, sorted. They may pass 24:00 (`90000` is 01:00 the next morning), as in GTFS. `l`: index in `lines` of each departure; absent when all are on `line`. Up to 400 a day. |
+| `patterns` | yes | The departures of one kind of day. `t`: times in seconds after the start of the service day, in local time, sorted. They may pass 24:00 (`90000` is 01:00 the next morning), as in GTFS. `l`: index in `lines` of each departure; absent when all are on `line`. Up to 400 a day; the tool refuses more. |
 
 The watch converts a time to UTC with the offset in force at that moment, so departures on
 clock-change days are right. It looks at yesterday's, today's and tomorrow's service days, so
