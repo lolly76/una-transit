@@ -12,6 +12,7 @@ when to leave for the next reachable departure. The file format is in
 | `Software/simulator/` | Desktop simulator and one screenshot test per glance state |
 | `Tests/` | Host unit tests (GoogleTest) |
 | `samples/departures.json` | Example file |
+| `app-manifest.json`, `Resources/` | Store manifest and icons |
 
 ## Set up
 
@@ -58,15 +59,16 @@ Scenarios: `wait`, `leave`, `toolate`, `stale`, `none`.
 
 ## Watch build
 
-The `.uapp` build needs the ST ARM GCC toolchain (see the SDK's `Docs/sdk-setup.md`). It
-has not been built or run on a watch yet.
+Needs the Arm GNU Toolchain 14.3.Rel1 or later on `PATH` (not a Linux distribution's
+`gcc-arm-none-eabi`); see the SDK's `Docs/sdk-setup.md`. The `.uapp` lands in `Output/`.
 
 ```bash
 cmake -G "Unix Makefiles" -S watch/Software/App/UnaTransit-CMake -B build/watch-app && cmake --build build/watch-app
 ```
 
-`APP_ID` in `Software/App/UnaTransit-CMake/CMakeLists.txt` is a development id; the app store
-issues the id of a published app.
+It builds, but has not run on a watch yet. To publish it on the UNA store, follow
+[docs/release.md](../docs/release.md). `APP_ID` is a development id until the store issues
+the real one.
 
 Until a companion app exists, a departures file can be pushed to
 `/Apps/<AppDir>/departures.json` with any client of the UNA BLE File Transfer Service.

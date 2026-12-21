@@ -96,7 +96,7 @@ bool Service::configGui()
 
 void Service::createGuiControls()
 {
-    const int16_t w = static_cast<int16_t>(mWidth - 2 * kTitleX);
+    const uint16_t w = static_cast<uint16_t>(mWidth - 2 * kTitleX);
 
     mTitle = mGlanceUI.createText();
     mTitle.pos({kTitleX, kTitleY}, {w, kTitleH})

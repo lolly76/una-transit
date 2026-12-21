@@ -28,10 +28,10 @@ private:
 
     static constexpr int16_t kTitleX = 10;
     static constexpr int16_t kTitleY = 0;
-    static constexpr int16_t kTitleH = 28;
+    static constexpr uint16_t kTitleH = 28;
     static constexpr int16_t kValueX = 10;
     static constexpr int16_t kValueY = 26;
-    static constexpr int16_t kValueH = 34;
+    static constexpr uint16_t kValueH = 34;
 
     // Glance ticks arrive at 10 Hz; re-read the file every 5 s.
     static constexpr uint32_t kReloadEveryTicks = 50;

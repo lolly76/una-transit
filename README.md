@@ -11,6 +11,7 @@ The project is at the planning stage. The first milestone is to send two departu
 | [`docs/departures-file.md`](docs/departures-file.md) | File the companions send to the watch |
 | [`watch/`](watch/README.md) | UNA watch glance, its unit tests and simulator |
 | [`tools/make_departures.py`](tools/make_departures.py) | Writes sample departures files |
+| [`docs/release.md`](docs/release.md) | Publishing the watch app on the UNA store |
 
 Android and iOS companions are not started yet.
 

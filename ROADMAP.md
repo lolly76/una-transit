@@ -40,6 +40,7 @@
 - Ask another rider in a second city to configure a line without changing the code. Include a service that provides scheduled departures only.
 - Measure API calls per rider, battery use, and recovery after a Bluetooth interruption. Review quotas, display terms, and API key handling before public distribution.
 - Keep preferences on the phone and send only the necessary trip summary to the watch. Decide whether an intermediary service is needed based on Transit’s terms and observed usage.
+- Distribute the watch app through the UNA app store (see [docs/release.md](docs/release.md)).
 - Release a beta when setup is repeatable on both platforms, offline behavior is clear to riders, and the API access terms and quota support the intended audience.
 
 ## Dependencies and references
