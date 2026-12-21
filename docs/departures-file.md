@@ -54,8 +54,8 @@ board.
 | `lineTextColor` | string | no | Colour of the line code on the badge, same format, like GTFS `route_text_color`. Default black or white, whichever reads better on `lineColor`. |
 | `stop` | string | no | Boarding stop name, as supplied by the operator. Up to 31 bytes. |
 | `direction` | string | no | Headsign or direction, as supplied by the operator. Up to 31 bytes. |
-| `walkSec` | int | no | Walking time to the stop, 0 to 7200. Default 0. Replaced by the rider's walking time when they set one in the UNA app ([settings](settings.md)). |
-| `bufferSec` | int | no | Personal margin, 0 to 3600. Default 0. Replaced by the rider's safety margin when they set one in the UNA app. |
+| `walkSec` | int | no | Walking time to the stop, 0 to 7200. Default 0. A value that is not an integer in this range makes the watch reject the file. Replaced by the rider's walking time when they set one in the UNA app ([settings](settings.md)). |
+| `bufferSec` | int | no | Personal margin, 0 to 3600. Default 0. Checked like `walkSec`. Replaced by the rider's safety margin when they set one in the UNA app. |
 | `departures` | array | yes | 0 to 4 departures. An empty array means no service. |
 | `departures[].at` | int | yes | Departure time at the stop, in Unix seconds (UTC). |
 | `departures[].live` | bool | no | `true` for a real-time prediction, `false` for a scheduled time. Default `false`. |

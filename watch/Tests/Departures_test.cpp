@@ -356,3 +356,29 @@ TEST(Advise, AlternativeCountsToDepartureWhenTooLate)
     formatAlternative(a, text, sizeof(text));
     EXPECT_STREQ(text, "5 min");
 }
+
+TEST(ParseBoard, RejectsAMalformedWalkOrMarginInsteadOfDroppingIt)
+{
+    Board board{};
+    board.walkSec = 42;
+    for (const char* bad : {R"("wrong")", R"("")", "300.5", "true", "null", "[300]", "-5", "1e3"}) {
+        const std::string walk = std::string(R"({"schema":1,"generatedAt":5,"line":"C3","walkSec":)") + bad +
+                                 R"(,"departures":[]})";
+        EXPECT_EQ(parse(walk, board), ParseResult::InvalidValue) << bad;
+        const std::string margin = std::string(R"({"schema":1,"generatedAt":5,"line":"C3","bufferSec":)") +
+                                   bad + R"(,"departures":[]})";
+        EXPECT_EQ(parse(margin, board), ParseResult::InvalidValue) << bad;
+    }
+    EXPECT_EQ(board.walkSec, 42);  // the last good board is kept
+
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","walkSec":0,"bufferSec":3600,"departures":[]})",
+                    board), ParseResult::Ok);
+    EXPECT_EQ(board.walkSec, 0);
+    EXPECT_EQ(board.bufferSec, 3600);
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","departures":[]})", board), ParseResult::Ok);
+    EXPECT_EQ(board.walkSec, 0);  // omitted: the documented default
+    // A number written as a string still gives the value that was meant.
+    ASSERT_EQ(parse(R"({"schema":1,"generatedAt":5,"line":"C3","walkSec":"300","departures":[]})", board),
+              ParseResult::Ok);
+    EXPECT_EQ(board.walkSec, 300);
+}

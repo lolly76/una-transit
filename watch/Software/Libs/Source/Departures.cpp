@@ -28,9 +28,16 @@ bool readString(const SDK::JsonStreamReader& json, const char* key, char* dst, s
 bool readOptionalSeconds(const SDK::JsonStreamReader& json, const char* key, int32_t max,
                          int32_t& out)
 {
+    // Absent means 0. Present but not a number in range is an error: taking
+    // it for 0 would drop the walk and tell the rider to leave too late.
+    std::string_view raw;
     int64_t value = 0;
-    if (json.get(key, value)) {
-        if (value < 0 || value > max) {
+    if (json.get(key, raw)) {
+        bool digits = !raw.empty() && raw.size() <= 9;
+        for (const char c : raw) {
+            digits = digits && c >= '0' && c <= '9';
+        }
+        if (!digits || !json.get(key, value) || value < 0 || value > max) {
             return false;
         }
     }
